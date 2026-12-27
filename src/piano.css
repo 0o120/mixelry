@@ -1,0 +1,376 @@
+.piano {
+  height: 100%;
+  min-height: 165px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #171a20;
+}
+.piano-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+  background: var(--panel2);
+  padding: 3px 8px;
+  flex: none;
+  min-height: 35px;
+}
+.piano-tools strong {
+  font-size: 11px;
+  font-weight: 580;
+  color: var(--track);
+  max-width: 130px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  min-width: 38px;
+}
+.piano-tools .btn {
+  font-size: 11px;
+  height: 25px;
+  min-width: 25px;
+  padding: 0 5px;
+}
+.piano-tools .btn.icon {
+  width: 24px;
+}
+.piano-tools .btn svg {
+  width: 14px;
+  height: 14px;
+}
+.piano-tools select,
+.piano-tools .num,
+.expression select {
+  padding: 4px;
+  min-width: 38px;
+  border-radius: 4px;
+  font-size: 11px;
+  flex: none;
+}
+.piano-tools label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--sub);
+  font-size: 11px;
+}
+.piano-tools .num {
+  color: var(--text);
+  width: 42px;
+  text-align: center;
+}
+.piano-tools input[type='range'] {
+  width: 68px;
+}
+.piano-tools.extras {
+  background: #1a1d23;
+  border-bottom: 1px solid var(--edge);
+}
+.piano-ruler {
+  height: 20px;
+  position: relative;
+  flex: none;
+  cursor: crosshair;
+  overflow: hidden;
+  background: #1f2229;
+}
+.piano-ruler span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 5px;
+  font: 500 10px/20px var(--mono);
+  color: var(--sub);
+  border-left: 1px solid var(--edge);
+}
+.piano-ruler i {
+  position: absolute;
+  top: 3px;
+  background: var(--track);
+  width: 9px;
+  height: 11px;
+  clip-path: polygon(0 0, 100% 0, 100% 65%, 50% 100%, 0 65%);
+}
+.roll-area {
+  position: relative;
+  flex: 1;
+  min-height: 44px;
+  overflow: auto;
+  overflow-x: hidden;
+}
+.roll-area:focus-visible {
+  outline-offset: -1px;
+  outline-width: 1px;
+}
+.roll-grid {
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.key-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid #171a1f;
+  background: #262a31;
+}
+.key-row.black {
+  background: #1f2229;
+}
+.key-row.outside {
+  background: #191b20;
+}
+.piano-key {
+  height: 100%;
+  width: 74px;
+  background: #c5cad0;
+  color: #252a31;
+  position: absolute;
+  left: -74px;
+  justify-content: flex-end;
+  padding-right: 10px;
+  font: 500 10px var(--mono);
+  touch-action: none;
+  z-index: 3;
+}
+.key-row.black .piano-key {
+  background: #353943;
+  color: #d7dbe2;
+}
+.piano-key:hover,
+.key-row.black .piano-key:hover {
+  background: var(--track);
+  color: #14171a;
+}
+.roll-gridlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, #ffffff10 1px, transparent 1px),
+    linear-gradient(to right, #ffffff19 1px, transparent 1px);
+}
+.note,
+.ghost-note {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--track);
+  font: 500 10px var(--mono);
+  color: #12161b;
+  text-align: left;
+  justify-content: flex-start;
+  cursor: grab;
+  padding-left: 4px;
+  overflow: hidden;
+  touch-action: none;
+}
+.note:hover {
+  color: black;
+  filter: brightness(1.15);
+}
+.note.chosen {
+  outline: 1.5px solid white;
+  outline-offset: -1px;
+  opacity: 1 !important;
+}
+.note i {
+  width: 8px;
+  height: 100%;
+  right: 0;
+  position: absolute;
+  background: #17222840;
+  cursor: ew-resize;
+}
+.ghost-note {
+  background: #e1e9ff42;
+  pointer-events: none;
+}
+.roll-playhead {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--accent);
+}
+.expression {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  flex: none;
+  border-top: 1px solid #3b414b;
+  background: #1e2229;
+}
+.expression select {
+  width: 74px;
+  align-self: stretch;
+  border: none;
+  border-right: 1px solid var(--edge);
+}
+.cc-lane {
+  position: relative;
+  cursor: crosshair;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+}
+.cc-lane i {
+  background: var(--track);
+  position: absolute;
+  bottom: 0;
+  width: 5px;
+  border-radius: 2px 2px 0 0;
+  pointer-events: none;
+}
+@media (max-height: 620px) {
+  .expression {
+    height: 28px;
+  }
+}
+.automation {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+}
+.automation-row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.auto-scale {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  flex: none;
+  min-width: 100px;
+}
+.auto-scale label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sub);
+}
+.auto-scale .num {
+  width: 52%;
+  height: 25px;
+  color: var(--text);
+}
+.automation-graph {
+  position: relative;
+  cursor: crosshair;
+  overflow: hidden;
+  background: #171a20;
+  touch-action: none;
+}
+.automation-graph > svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.auto-point {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  background: #15181e;
+  border: 2px solid var(--track);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+}
+.auto-point.picked,
+.auto-point:hover {
+  background: var(--track);
+  box-shadow: 0 0 0 2px #fff4;
+}
+.clip-envelope-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--track) 7%, transparent);
+  border-inline: 1px dashed var(--track);
+  pointer-events: none;
+}
+.automation-write {
+  background: #1a1c21;
+}
+.automation-write input[type='range'] {
+  width: 156px;
+  touch-action: none;
+}
+.automation-write .num {
+  width: 62px;
+}
+.piano-tools select[aria-label='Writing part'] {
+  max-width: 206px;
+  color: var(--track);
+}
+.writing-span {
+  position: absolute;
+  top: auto;
+  height: 2px;
+  bottom: 0;
+  pointer-events: none;
+  background: var(--track);
+}
+.expression.expanded-expression {
+  height: 60px;
+}
+.expression-settings {
+  border-top: 1px solid var(--edge);
+}
+.expression-settings .num {
+  width: 74px;
+}
+.expression .btn.icon {
+  width: 26px;
+  min-width: 26px;
+  padding: 0;
+  margin-left: auto;
+}
+.expression select {
+  min-width: 74px;
+}
+.cc-lane .zero-bend {
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  width: 100%;
+  background: #abb9c875;
+  pointer-events: none;
+}
+.cc-lane i.chosen {
+  background: #ffdfa8;
+}
+
+.roll-grid[data-tool='select'] {
+  cursor: default;
+}
+.roll-grid[data-tool='erase'],
+.roll-grid[data-tool='erase'] .note,
+.roll-grid[data-tool='erase'] .note i {
+  cursor: not-allowed;
+}
+.note-box {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  border: 1px solid var(--track);
+  background: color-mix(in srgb, var(--track) 15%, transparent);
+}
+.note i {
+  max-width: 36%;
+}
+.note:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

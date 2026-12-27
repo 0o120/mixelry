@@ -1,0 +1,440 @@
+.inspector {
+  width: 258px;
+  gap: 10px;
+  --pad: 10px;
+}
+.inspector .shelf-title {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #191c21;
+  border-bottom: 1px solid #30353c;
+}
+.inspector > .strip {
+  padding: 9px 10px;
+  gap: 5px;
+}
+.inspector .strip-name {
+  border: none;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
+  justify-content: flex-start;
+}
+.inspector details,
+.inspector select,
+.send {
+  font-size: 11px;
+}
+.inspector .strip > details {
+  padding: 5px 0;
+  border: 0;
+}
+.inspector summary {
+  margin-bottom: 0;
+  color: #c8ced6;
+}
+.inspector details[open] summary {
+  margin-bottom: 8px;
+}
+.inspector .stack > .btn,
+.inspector .stack > .flex > .btn,
+.inspector > .btn {
+  border: 1px solid #404750;
+  background: var(--raised);
+  font-size: 11px;
+}
+.insert,
+.send {
+  background: #22262c;
+  border: 1px solid #393e47;
+  border-radius: 6px;
+}
+.send {
+  padding: 8px;
+}
+.insert-name {
+  gap: 4px;
+  padding: 4px;
+}
+.insert-name .btn,
+.insert-tools .btn,
+.strip-buttons .btn,
+.strip-buttons .btn.icon,
+.insert-name .btn.icon {
+  height: 24px;
+  min-width: 23px;
+  width: 23px;
+  padding: 0;
+  flex: none;
+  font-size: 11px;
+}
+.strip-buttons {
+  gap: 3px;
+}
+.strip-buttons .btn:not(.active) {
+  background: #14161b;
+}
+.insert-name svg,
+.insert-tools .btn svg,
+.strip-buttons svg {
+  width: 13px;
+  height: 13px;
+}
+.effect-label {
+  flex: 1;
+  padding: 5px 2px;
+  font-size: 11px;
+  justify-content: flex-start;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bypassed .effect-label,
+.bypassed {
+  color: #8f97a3;
+}
+.insert fieldset {
+  margin: 0;
+  padding: 8px 10px 6px;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  min-width: 0;
+}
+.insert fieldset:disabled {
+  opacity: 0.65;
+  pointer-events: none;
+}
+.insert fieldset label,
+.insert fieldset .field {
+  font-size: 11px;
+}
+.insert .slider-control {
+  margin-top: 4px;
+}
+.insert-tools {
+  padding-top: 4px;
+  border-top: 1px solid var(--edge);
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.eq-curve {
+  width: 100%;
+  height: 88px;
+  display: block;
+  border-radius: 3px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.reduction {
+  display: block;
+  background: linear-gradient(to right, #966146 var(--reduction, 0%), #15181d var(--reduction, 0%));
+  padding: 2px 5px;
+  margin: 5px 0;
+  font: 10px var(--mono);
+  color: #f3d7b9;
+}
+.console {
+  height: 100%;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+.console > .piano-tools input {
+  max-width: 150px;
+  height: 26px;
+  font-size: 11px;
+}
+.console .mixer {
+  min-width: 0;
+  height: auto;
+  min-height: 262px;
+  flex: 1;
+  overflow: auto;
+  align-items: stretch;
+}
+.console-channel {
+  width: 133px;
+  flex: none;
+  padding: 6px 9px 7px;
+  border-right: 1px solid #101317;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #1f2228;
+  position: relative;
+  font-size: 11px;
+}
+.console-channel.master {
+  position: sticky;
+  right: 0;
+  margin-left: auto;
+  border-left: 1px solid #101216;
+  background: #262b30;
+  box-shadow: -6px 0 14px #0003;
+}
+.console-channel.selected {
+  background: color-mix(in srgb, var(--track) 8%, #202329);
+}
+.console-channel select,
+.to-device {
+  font-size: 10px;
+  padding: 3px 6px;
+  height: 22px;
+  flex: none;
+  border: 1px solid #393e48;
+  border-radius: 4px;
+  color: var(--sub);
+  background: #15181d;
+}
+.console-name {
+  font-weight: 600;
+  color: var(--track);
+  justify-content: space-between;
+  padding: 4px 0;
+  border-top: 2px solid var(--track);
+  height: 25px;
+  flex: none;
+}
+.console-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.console-name svg,
+.to-device svg {
+  width: 13px;
+  height: 13px;
+}
+.insert-shortcuts {
+  max-height: 44px;
+  min-height: 19px;
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.insert-shortcuts button {
+  background: #16191f;
+  display: flex;
+  justify-content: flex-start;
+  font-size: 10px;
+  border-radius: 3px;
+  padding: 0 5px;
+  gap: 4px;
+  height: 18px;
+  flex: none;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.insert-shortcuts .insert-add {
+  color: var(--quiet);
+  background: #ffffff06;
+}
+.insert-shortcuts svg {
+  width: 11px;
+  color: var(--accent);
+}
+.insert-shortcuts .bypassed svg {
+  color: var(--quiet);
+}
+.pan-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 10px var(--mono);
+  color: var(--sub);
+}
+.pan-line input {
+  height: 16px;
+  flex: 1;
+}
+.pan-line output {
+  min-width: 27px;
+  text-align: right;
+}
+.console .strip-buttons {
+  justify-content: space-between;
+}
+.fader-section {
+  flex: 3;
+  display: flex;
+  position: relative;
+  justify-content: space-around;
+  align-items: stretch;
+  min-height: 65px;
+  margin: 7px 0 6px;
+  gap: 3px;
+}
+.fader-section input.vertical {
+  height: calc(100% + 14px);
+  margin: -7px 0;
+  width: 26px;
+}
+.fader-section .upright {
+  width: 19px;
+  flex-direction: row;
+  height: 100%;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0;
+}
+.fader-section .upright span {
+  flex: 1;
+  width: auto;
+  height: auto;
+}
+.upright i {
+  background: linear-gradient(to top, #68cfa9, #b4ec7f 72%, #fac460 86%, #ff756e 98%);
+  clip-path: inset(calc((1 - var(--a, 0)) * 100%) 0 0 0);
+}
+.upright span + span i {
+  clip-path: inset(calc((1 - var(--b, 0)) * 100%) 0 0 0);
+}
+.fader-ticks,
+.meter-ticks {
+  position: relative;
+  width: 24px;
+  font: 9px var(--mono);
+  color: #a5aeba;
+}
+.fader-ticks span,
+.meter-ticks span {
+  position: absolute;
+  left: 0;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+.fader-ticks span:first-child,
+.fader-ticks span:nth-child(2),
+.meter-ticks span:nth-child(2) {
+  display: none;
+}
+.console-level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 500 10px var(--mono);
+}
+.console-level .num {
+  width: 52px;
+  text-align: center;
+  padding: 2px;
+  font-size: 11px;
+}
+.console-level .peak {
+  height: 22px;
+  flex: 1;
+  color: var(--sub);
+}
+@media (min-height: 950px) {
+  .fader-ticks span:nth-child(2),
+  .meter-ticks span:nth-child(2) {
+    display: block;
+  }
+}
+@media (max-width: 960px) {
+  .inspector {
+    width: min(272px, 92vw);
+  }
+}
+.macro-row {
+  display: grid;
+  grid-template-columns: 1fr 63px 28px;
+  gap: 5px;
+  align-items: center;
+  font-size: 10px;
+}
+.macro-row .num {
+  width: 60px;
+  padding: 3px;
+}
+.macro-row .btn.icon {
+  width: 26px;
+  min-width: 26px;
+}
+.cue-meter {
+  width: 140px;
+}
+.cue-matrix {
+  display: grid;
+  gap: 3px;
+}
+.cue-strip {
+  background: #191c21;
+  border-left: 3px solid var(--track);
+  padding: 6px;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(110px, 1.4fr) 90px;
+  align-items: center;
+  gap: 5px;
+}
+.cue-strip > label {
+  color: var(--track);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rack-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px 26px;
+  gap: 3px;
+  align-items: center;
+}
+.rack-navigation select {
+  width: 100%;
+  font-size: 11px;
+}
+.rack-navigation .btn.icon {
+  min-width: 26px;
+  width: 26px;
+}
+.effect-label span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-number {
+  color: #b5c0ce;
+  font: 500 10px var(--mono);
+}
+.rack-presets input:not([type='checkbox']) {
+  min-width: 0;
+  width: 100%;
+}
+.rack-presets .btn {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.rack-presets .stack {
+  margin-top: 6px;
+}
+.rack-candidate {
+  border-top: 1px solid var(--edge);
+  padding-top: 7px;
+  overflow-wrap: anywhere;
+}
+.rack-candidate .between .btn:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+}
+.rack-candidate .btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rack-candidate .btn.icon {
+  min-width: 26px;
+  width: 26px;
+}
+.rack-candidate small {
+  line-height: 1.45;
+}

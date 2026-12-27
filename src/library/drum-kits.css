@@ -1,0 +1,350 @@
+.kit-layout {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  gap: 22px;
+  margin-top: 4px;
+}
+.kit-list {
+  padding-right: 17px;
+  border-right: 1px solid #343b45;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.kit-list h3 {
+  margin: 4px 0 0;
+  color: var(--sub);
+  font-size: 11px;
+}
+.kit-choices {
+  display: grid;
+  gap: 4px;
+}
+.kit-choice {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  text-align: left;
+  padding: 7px;
+  background: #181c22;
+  min-height: 49px;
+}
+.kit-choice i {
+  border-radius: 3px;
+  width: 4px;
+  height: 27px;
+}
+.kit-choice span {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.kit-choice b {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--text);
+}
+.kit-choice small {
+  color: #b3bfcb;
+  font-size: 10px;
+}
+.kit-choice svg {
+  color: var(--accent);
+  width: 15px;
+}
+.kit-choice:hover {
+  background: #2a3039;
+}
+.kit-choice[aria-pressed='true'] {
+  border-color: var(--kit-color);
+  background: color-mix(in srgb, var(--kit-color) 10%, #161b21);
+}
+.kit-choice[aria-pressed='true'] b {
+  color: var(--kit-color);
+}
+.kit-list > small,
+.kit-board > small {
+  display: block;
+  color: #b7c1cb;
+  line-height: 1.45;
+  font-size: 11px;
+}
+.kit-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.kit-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.kit-title h3 {
+  margin: 0;
+  text-transform: none;
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  color: var(--text);
+  font-weight: 610;
+}
+.kit-title > span,
+.kit-data span {
+  font: 11px var(--mono);
+  color: #b9c6d6;
+}
+.kit-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #c4cdd7;
+}
+.kit-controls {
+  padding: 7px 9px;
+  background: #171a20;
+  border-radius: 6px;
+}
+.kit-controls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--sub);
+}
+.kit-controls label:first-child {
+  color: var(--text);
+}
+.kit-controls .num {
+  width: 67px;
+}
+.kit-controls .kit-preset {
+  gap: 4px;
+  margin-right: auto;
+}
+.library-app .kit-controls .btn,
+.library-app .kit-data .btn,
+.library-app .kit-installed .btn {
+  height: 28px;
+  font-size: 11px;
+  padding: 0 9px;
+}
+.kit-pads {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.kit-pad {
+  display: grid;
+  gap: 9px;
+  align-content: center;
+  border: 1px solid #3d4551;
+  border-radius: 7px;
+  height: clamp(63px, 9dvh, 85px);
+  padding: 8px 10px;
+  background: #282d35;
+  color: #bbc7d5;
+}
+.kit-pad > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-weight: 550;
+  font-size: 12px;
+  color: var(--text);
+}
+.kit-pad > span small {
+  font: 10px var(--mono);
+  color: #aebbd0;
+}
+.kit-wave,
+.kit-pad > i {
+  display: block;
+  width: 100%;
+  height: 25px;
+}
+.kit-wave {
+  color: color-mix(in srgb, var(--kit-color) 75%, #929db0);
+}
+.kit-pad > i {
+  background: linear-gradient(#49525e, #49525e) left center/100% 1px no-repeat;
+}
+.kit-pad:not(:disabled):hover {
+  background: #323a43;
+  border-color: #808ca1;
+}
+.kit-pad[aria-pressed='true'] {
+  border-color: var(--kit-color);
+  background: color-mix(in srgb, var(--kit-color) 13%, #141920);
+}
+.kit-pad[aria-pressed='true'] .kit-wave,
+.kit-pad[aria-pressed='true'] > span {
+  color: var(--kit-color);
+}
+.kit-pad.sounding {
+  box-shadow: inset 0 0 0 2px var(--kit-color);
+}
+.kit-pad:focus-visible,
+.kit-choice:focus-visible {
+  outline: 2px solid #f6fcff;
+  outline-offset: 1px;
+}
+.kit-data {
+  background: #171a20;
+  border-radius: 6px;
+  padding: 7px 9px;
+  min-height: 42px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.kit-data > svg {
+  color: var(--kit-color);
+}
+.kit-data progress {
+  flex: 1;
+  height: 8px;
+  accent-color: var(--kit-color);
+}
+.kit-data strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.kit-installed {
+  border-top: 1px solid #343b45;
+  padding-top: 9px;
+}
+.kit-installed span {
+  margin-right: auto;
+  color: var(--sub);
+}
+.kit-board .kit-report {
+  font-size: 12px;
+  color: var(--accent);
+}
+.kit-board .kit-issue {
+  color: #ffbfa9;
+}
+.kit-picker {
+  display: none;
+}
+@media (max-width: 835px) {
+  .kit-layout {
+    grid-template-columns: 165px minmax(0, 1fr);
+    gap: 13px;
+  }
+  .kit-list {
+    padding-right: 12px;
+  }
+  .kit-pad {
+    padding: 6px;
+  }
+  .kit-pad > span {
+    font-size: 11px;
+  }
+}
+@media (max-width: 730px) {
+  .kit-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .kit-picker {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .kit-picker select {
+    flex: 1;
+  }
+  .kit-list {
+    display: none;
+  }
+  .kit-controls {
+    gap: 5px;
+  }
+  .kit-pads {
+    gap: 4px;
+  }
+  .kit-title h3 {
+    font-size: 17px;
+  }
+}
+@media (max-width: 500px) {
+  .kit-summary,
+  .kit-stop span {
+    display: none;
+  }
+  .kit-board,
+  .kit-layout {
+    gap: 6px;
+  }
+  .kit-controls .num {
+    width: 57px;
+  }
+  .library-app .kit-controls .btn {
+    padding: 0 6px;
+  }
+  .library-app .kit-actions .btn {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .kit-pad {
+    height: 61px;
+    gap: 3px;
+    min-width: 0;
+  }
+  .kit-pad > span {
+    display: grid;
+    align-content: start;
+    text-align: left;
+    min-height: 27px;
+    font-size: 10px;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .kit-pad .kit-wave,
+  .kit-pad > i {
+    height: 16px;
+  }
+  .kit-data .spacer {
+    display: none;
+  }
+}
+@media (max-width: 395px) {
+  .kit-pad {
+    height: 72px;
+  }
+  .kit-controls .kit-preset {
+    margin-right: 12px;
+  }
+  .kit-controls {
+    justify-content: space-between;
+  }
+  .kit-data span {
+    font-size: 10px;
+  }
+}
+@media (max-height: 700px) and (min-width: 730px) {
+  .kit-choice {
+    min-height: 42px;
+    padding: 4px 7px;
+  }
+  .kit-board {
+    gap: 7px;
+  }
+  .kit-pad {
+    height: 58px;
+    padding: 5px 9px;
+    gap: 5px;
+  }
+  .kit-choices {
+    gap: 3px;
+  }
+}

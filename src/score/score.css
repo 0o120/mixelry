@@ -1,0 +1,251 @@
+@font-face {
+  font-family: Bravura;
+  src: url('@fontsource/bravura/files/bravura-symbols-400-normal.woff2') format('woff2');
+  font-display: block;
+  font-weight: 400;
+}
+.score-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 154px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.score-tools {
+  display: flex;
+  gap: 5px;
+  padding: 5px 10px;
+  background: var(--panel2);
+  align-items: center;
+  flex: none;
+  min-height: 41px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.score-tools .btn {
+  height: 28px;
+  font-size: 11px;
+  padding-inline: 7px;
+}
+.score-tools label,
+.score-tools small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.score-tools label {
+  margin-left: 5px;
+}
+.score-tools .num,
+.score-tools select {
+  font-size: 11px;
+  padding: 4px 6px;
+  height: 27px;
+  color: var(--text);
+  flex: none;
+}
+.score-tools .num {
+  width: 56px;
+  text-align: right;
+}
+.score-tools .num[aria-label='Score note tick'],
+.score-tools .num[aria-label='Score note length'] {
+  width: 110px;
+  font-variant-numeric: tabular-nums;
+}
+.score-details {
+  gap: 7px;
+}
+.score-pitch {
+  color: var(--accent);
+  font: 12px var(--mono);
+  min-width: 30px;
+  text-align: center;
+}
+.score-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #f6f5ef;
+  color: #181d25;
+  scrollbar-color: #8f969d #d7d9d6;
+  overscroll-behavior: contain;
+  display: flex;
+}
+.score-scroll:focus-visible {
+  outline: 2px solid #16849b;
+  outline-offset: -2px;
+}
+.score-scroll.draw {
+  cursor: crosshair;
+}
+.score-paper {
+  position: relative;
+  margin: auto 16px;
+  flex: none;
+}
+.score-music {
+  font-family: Bravura, serif;
+  font-size: 40px;
+  font-weight: 400;
+  color: #181d25;
+  fill: currentColor;
+  stroke: none;
+  display: block;
+  overflow: visible;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+}
+.score-music text {
+  font: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+.score-music text.score-bar-number {
+  font: 500 10px var(--mono);
+  fill: #56616e;
+}
+.score-music text.score-tuplet-num {
+  font-size: 26px;
+}
+.score-prefix {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: #f6f5ef;
+}
+.score-bar {
+  position: absolute;
+  top: 0;
+  touch-action: pan-x pan-y;
+}
+.score-lines,
+.score-ledger,
+.score-stem,
+.score-beam,
+.score-barline,
+.score-end,
+.score-tuplet {
+  stroke: currentColor;
+  stroke-width: 1px;
+  pointer-events: none;
+  fill: none;
+}
+.score-lines {
+  color: #5b636b;
+  stroke-width: 0.85px;
+}
+.score-ledger,
+.score-stem {
+  stroke-width: 1.1px;
+}
+.score-end {
+  stroke-width: 3.4px;
+}
+.score-beam {
+  fill: currentColor;
+  stroke: none;
+}
+.score-tie {
+  fill: currentColor;
+  pointer-events: none;
+}
+.score-head {
+  cursor: grab;
+  touch-action: none;
+}
+.score-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+.score-head.chosen {
+  color: #005b78;
+  fill: currentColor;
+}
+.score-halo {
+  fill: #5ad0da55;
+}
+.score-head:hover .score-hit {
+  fill: #29b2d12b;
+}
+.score-head:focus-visible {
+  outline-color: #006384;
+}
+.score-cursor {
+  fill: none;
+  stroke: #00708f;
+  stroke-width: 1.3px;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.score-playhead {
+  position: absolute;
+  pointer-events: none;
+  width: 1.5px;
+  left: 0;
+  top: 8px;
+  bottom: 10px;
+  z-index: 2;
+  background: #d04f30;
+}
+.score-playhead::before {
+  position: absolute;
+  content: '';
+  left: -4px;
+  width: 10px;
+  height: 9px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: #d04f30;
+}
+.score-print {
+  display: none;
+}
+@media print {
+  html:has(.score-print),
+  body:has(.score-print) {
+    height: auto !important;
+    overflow: visible !important;
+    color: #000;
+    color-scheme: light;
+    background: white;
+  }
+  body:has(.score-print) > :not(.score-print) {
+    display: none !important;
+  }
+  .score-print {
+    display: block;
+    color: #000;
+    width: 100%;
+  }
+  .score-print h1 {
+    font-size: 22pt;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .score-print p {
+    font-size: 10pt;
+    color: black;
+    text-align: center;
+    margin: 1mm 0 6mm;
+    overflow-wrap: anywhere;
+  }
+  .score-print .score-music {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    color: black;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .score-print .score-lines {
+    color: black;
+  }
+  .score-print .score-bar-number {
+    fill: #111;
+  }
+}

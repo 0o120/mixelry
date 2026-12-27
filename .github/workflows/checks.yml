@@ -1,0 +1,35 @@
+name: Check mixelry
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run test:review
+      - run: npm test
+      - run: npm run build
+      - name: Plain static host under a project prefix
+        run: npx playwright test --project=chromium tests/e2e/smoke.spec.ts tests/e2e/piano.spec.ts tests/e2e/archive.spec.ts
+      - name: Check live worklet at both URLs
+        run: npm run test:probe
+      - name: Fast DSP benchmark
+        run: npm run bench:dsp -- 16 32
+        env:
+          MIXELRY_ENGINE_SECONDS: '3'

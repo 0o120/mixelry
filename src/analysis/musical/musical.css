@@ -1,0 +1,118 @@
+.analysis-page .musical {
+  gap: 9px;
+  padding: 11px 14px;
+}
+.musical .btn {
+  height: 28px;
+  padding: 0 9px;
+}
+.musical .btn.icon {
+  padding: 0;
+  width: 28px;
+}
+.musical .num {
+  width: 74px;
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.musical label {
+  font-size: 11px;
+  color: var(--sub);
+}
+.musical label .num {
+  color: var(--text);
+}
+.musical .field .num {
+  width: 92px;
+  height: 27px;
+}
+.musical .field > span {
+  font-size: 10px;
+}
+.musical select {
+  max-width: 210px;
+  height: 28px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.musical .musical-controls {
+  align-items: flex-end;
+  gap: 6px;
+}
+.musical canvas.onset-list {
+  width: 100%;
+  height: 64px;
+  border-radius: 5px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.musical .btn[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: #aede7380;
+  background: #263022;
+}
+.musical > .flex > strong {
+  font-size: 12px;
+  font-weight: 550;
+}
+.musical > .flex > span {
+  font: 500 11px var(--mono);
+  color: var(--track);
+}
+.musical > .flex > small {
+  line-height: 1.4;
+}
+.musical .pitch-graph {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr);
+  border-radius: 5px;
+  background: #111418;
+}
+.musical .pitch-graph .pitch-line {
+  height: 66px;
+  cursor: crosshair;
+}
+.musical .pitch-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px;
+  color: #afbed0;
+  font: 10px var(--mono);
+}
+.musical .pitch-notes .num {
+  width: 68px;
+}
+.musical .pitch-notes button {
+  color: var(--text);
+  font: 11px var(--mono);
+}
+.musical .pitch-notes small {
+  font-size: 10px;
+  color: #adb7c5;
+}
+.musical .pitch-notes .flex {
+  border: 1px solid #343941;
+  padding: 4px 8px;
+}
+.musical .pitch-notes .chosen {
+  border-color: #79968f;
+}
+.musical .pitch-notes b {
+  color: #ffd985;
+  font: 500 11px var(--mono);
+}
+.musical .musical-controls .field {
+  margin: 0;
+}
+.musical .musical-controls .field .num {
+  width: 84px;
+}
+.musical .musical-controls .field select {
+  min-width: 56px;
+}
+.musical .flex > label:not(.field) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

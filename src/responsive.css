@@ -1,0 +1,705 @@
+/* Keep all transport actions within a finger's reach, even in portrait.
+ * Only secondary editors use a horizontally scrolling tool rail. */
+:root {
+  --quiet: #a2abb8;
+}
+.status-lit {
+  color: var(--accent);
+}
+.toolbar .btn:focus-visible,
+.piano-tools .btn:focus-visible,
+.clip:focus-visible {
+  outline-offset: -2px;
+}
+.resizer:focus-visible {
+  outline: none;
+  background: var(--accent);
+}
+.dock > .toolbar,
+.arrange-toolbar,
+.piano-tools,
+.clip-parameters {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.dock > .toolbar {
+  height: auto;
+  min-height: 39px;
+  flex-wrap: wrap;
+  padding-block: 3px;
+}
+.dock > .toolbar .btn {
+  font-size: 12px;
+}
+.dock > .toolbar .btn:last-child {
+  margin-left: auto;
+}
+.statusbar {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.statusbar button {
+  flex-shrink: 0;
+}
+.strip-buttons .btn,
+.strip-buttons .btn.icon,
+.track-head .btn,
+.channel-row .btn.icon,
+.track-info .btn.icon {
+  min-width: 24px;
+  min-height: 24px;
+}
+.track-head {
+  gap: 2px;
+}
+.insert-shortcuts .insert-add,
+.channel-fader button {
+  color: #b5becb;
+}
+.console-name,
+.strip-name {
+  min-height: 23px;
+}
+.channel-fader input[type='range'] {
+  height: 22px;
+}
+.shelf-body {
+  overscroll-behavior: contain;
+}
+.shelf .asset {
+  content-visibility: auto;
+  contain-intrinsic-block-size: 93px;
+}
+.shelf .btn {
+  min-width: 0;
+}
+.shelf .shelf-title .btn {
+  min-width: 30px;
+}
+.piano-tools > * {
+  flex-shrink: 0;
+}
+.piano-tools > .spacer {
+  flex-shrink: 1;
+}
+.piano-tools strong {
+  max-width: 190px;
+  text-overflow: ellipsis;
+}
+.auto-scale .num {
+  max-width: 120px;
+}
+.inspector .shelf-title {
+  padding-inline: 0;
+}
+.dock .clip-parameters .num {
+  font-variant-numeric: tabular-nums;
+}
+.monitor-status {
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 1150px) {
+  .dock > .toolbar .btn {
+    padding: 0 6px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  .toolbar .divider {
+    margin-inline: 2px;
+  }
+  .dock > .toolbar .btn.icon {
+    width: 28px;
+    min-width: 28px;
+  }
+}
+@media (max-width: 958px) {
+  .shelf-title {
+    padding-left: 8px;
+  }
+  .clip-parameters {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    row-gap: 4px;
+    column-gap: 6px;
+    padding-block: 4px;
+  }
+  .clip-parameters .field {
+    min-width: 0;
+  }
+  .clip-parameters .num,
+  .clip-parameters .field select {
+    height: 25px;
+  }
+  .source-editor {
+    min-height: 238px;
+  }
+  .dock > .toolbar .btn {
+    gap: 4px;
+  }
+  .source-editor .piano-tools > input[type='text'] {
+    min-width: 92px;
+  }
+  .time-grid {
+    grid-template-columns: repeat(2, minmax(110px, 1fr));
+  }
+  .strip-buttons .btn,
+  .strip-buttons .btn.icon {
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
+@media (max-width: 780px) {
+  .arrange-toolbar > .btn,
+  .arrange-toolbar > .btn.icon {
+    height: 32px;
+  }
+  .dock > .toolbar {
+    padding-left: 5px;
+    gap: 1px;
+    justify-content: space-evenly;
+  }
+  .dock > .toolbar .btn {
+    height: 32px;
+    flex-grow: 0;
+  }
+  .dock > .toolbar .btn.icon {
+    flex: none;
+  }
+  .dock > .toolbar .spacer {
+    display: none;
+  }
+  .transport .position {
+    max-width: 142px;
+  }
+  .project-name {
+    max-width: 155px;
+    width: 23vw;
+  }
+  .slot-editor {
+    padding: 6px;
+  }
+}
+@media (max-width: 680px) {
+  .transport {
+    height: 89px;
+    padding: 5px 6px;
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-rows: 42px 35px;
+    gap: 2px;
+    justify-items: center;
+    overflow: visible;
+  }
+  .transport > .spacer,
+  .transport > .divider {
+    display: none;
+  }
+  .transport > .btn:first-child {
+    grid-area: 1/1;
+  }
+  .transport > .btn:nth-child(3) {
+    grid-area: 2/1;
+    display: flex;
+  }
+  .transport > .btn:nth-child(4) {
+    grid-area: 2/2;
+    display: flex;
+  }
+  .transport > .btn.icon {
+    min-width: 27px;
+  }
+  .transport .play-group {
+    grid-area: 1/2/2/6;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 2px;
+    max-width: 184px;
+  }
+  .transport .play-group .btn,
+  .transport .play-group .btn.play {
+    min-width: 25px;
+    width: 100%;
+    height: 38px;
+  }
+  .transport .loop {
+    grid-area: 1/6;
+  }
+  .transport .position {
+    grid-area: 1/7/2/-1;
+    width: 100%;
+    height: 39px;
+    gap: 0;
+    margin: 0;
+  }
+  .transport .tempo {
+    grid-area: 2/3/3/5;
+    height: 34px;
+    width: 100%;
+    max-width: 73px;
+  }
+  .transport .tempo input {
+    font-size: 13px;
+    line-height: 16px;
+  }
+  .transport .meter-signature {
+    grid-area: 2/5/3/6;
+    height: 34px;
+    font-size: 12px;
+    padding: 0 5px;
+  }
+  .transport .meter-signature + .btn {
+    grid-area: 2/6;
+  }
+  .transport .optional {
+    display: flex;
+    grid-area: 2/7;
+  }
+  .transport .optional + .btn {
+    grid-area: 2/8/3/10;
+  }
+  .transport > .btn:last-child {
+    grid-area: 2/10;
+  }
+  .transport .tempo span {
+    font-size: 8px;
+  }
+  .titlebar {
+    padding: 0 8px;
+  }
+  .shelf,
+  .inspector {
+    top: 137px;
+  }
+  .dock > .toolbar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: relative;
+    padding-inline: 4px;
+  }
+  .dock > .toolbar .btn {
+    padding: 1px 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    width: 100%;
+    margin-left: 0;
+  }
+  .dock > .toolbar .btn svg {
+    width: 14px;
+  }
+  .dock > .toolbar .btn:last-child.icon {
+    position: absolute;
+    right: 4px;
+    top: -33px;
+    background: #323742;
+  }
+  .dock.expanded > .toolbar {
+    padding-right: 32px;
+  }
+  .dock.expanded > .toolbar .btn:last-child.icon {
+    top: 19px;
+  }
+  .dock .toolbar {
+    overflow: visible;
+  }
+  .dock.expanded {
+    min-height: min(354px, 52dvh);
+    max-height: 58dvh;
+  }
+  .clip-parameters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px 6px;
+    padding-inline: 8px;
+  }
+  .clip-parameters .field {
+    gap: 2px;
+  }
+  .clip-parameters .field > span {
+    font-size: 10px;
+  }
+  .clip-parameters .num,
+  .clip-parameters .field select {
+    height: 27px;
+  }
+  .source-editor {
+    min-height: 282px;
+  }
+  .clip-preview {
+    margin: 2px 8px;
+  }
+  .arrange-toolbar {
+    gap: 1px;
+  }
+  .arrange-toolbar .divider {
+    display: none;
+  }
+  .arrange-toolbar > .btn {
+    padding: 0 5px;
+  }
+  .arrange-toolbar input[type='range'] {
+    display: none;
+  }
+  .arrange-toolbar .snap svg {
+    display: none;
+  }
+  .arrange-toolbar .snap select {
+    width: 51px;
+  }
+  .arrange-toolbar .snap {
+    padding: 0;
+  }
+  .arrange-toolbar > .btn.icon {
+    min-width: 26px;
+    width: 26px;
+  }
+  .arrange-toolbar > .btn:not(.icon) svg {
+    width: 14px;
+  }
+  .template-list {
+    padding-bottom: 20px;
+  }
+  .track-info .track-icon {
+    display: none;
+  }
+  .channel-fader button {
+    font-size: 9px;
+  }
+  .track-head .channel-row {
+    gap: 2px;
+  }
+  .track-head .channel-row .spacer {
+    min-width: 0;
+  }
+  .track-head .channel-row .btn,
+  .track-head .channel-row .btn.icon {
+    padding-inline: 1px;
+    min-width: 0;
+    width: 23px;
+    flex-shrink: 1;
+  }
+  .timeline-foot span {
+    padding-left: 8px;
+  }
+  .titlebar .btn.versions {
+    padding-inline: 2px;
+    gap: 1px;
+  }
+  .titlebar .btn:has(kbd) {
+    min-width: 30px;
+    padding: 3px;
+    gap: 0;
+  }
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .play-group .btn svg {
+    width: 16px;
+  }
+  .dock .automation {
+    min-height: 205px;
+  }
+  .auto-scale {
+    padding: 8px;
+  }
+  .panel .btn {
+    min-height: 31px;
+  }
+  .warp-panel {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 475px) {
+  .dock > .toolbar .btn:not(.icon) svg {
+    display: none;
+  }
+  .dock > .toolbar .btn {
+    font-size: 11px;
+    padding: 0;
+  }
+  .arrange-toolbar > .btn:not(.icon) {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .arrange-toolbar > .btn:not(.icon) svg {
+    display: none;
+  }
+  .arrange-toolbar > .btn.icon {
+    min-width: 25px;
+    width: 25px;
+  }
+  .position strong {
+    font-size: 13px;
+  }
+  .titlebar .primary {
+    gap: 4px;
+  }
+  .dock > .toolbar .btn.active {
+    box-shadow: inset 0 -1px var(--accent);
+  }
+  .track-rest .btn {
+    height: 38px;
+  }
+}
+@media (max-width: 380px) {
+  .titlebar .primary svg {
+    display: none;
+  }
+  .titlebar .btn {
+    padding-inline: 3px;
+    gap: 3px;
+  }
+  .position strong {
+    letter-spacing: 0;
+  }
+  .arrange-toolbar .snap select {
+    width: 46px;
+  }
+}
+@media (pointer: coarse) {
+  .btn {
+    min-height: 32px;
+  }
+  .track-head .btn,
+  .channel-row .btn.icon,
+  .track-info .btn.icon {
+    min-height: 27px;
+    min-width: 25px;
+  }
+  .trim {
+    width: 12px;
+  }
+  .fade {
+    display: block;
+    width: 11px;
+    height: 11px;
+  }
+  .context-menu button {
+    min-height: 38px;
+  }
+  input[type='range'] {
+    height: 25px;
+  }
+  .piano-tools .btn {
+    height: 30px;
+  }
+  .channel-fader .meter {
+    display: none;
+  }
+}
+.channel-row .btn.effects-button {
+  padding-inline: 5px;
+  min-width: 44px;
+  width: auto;
+  font-size: 10px;
+}
+@media (max-width: 680px) {
+  .track-head .channel-row .btn.effects-button {
+    min-width: 36px;
+    font-size: 9px;
+  }
+  .channel-row {
+    gap: 1px;
+  }
+  .channel-row:has(.arm.active) .btn.icon {
+    width: 20px;
+  }
+  .track-head .channel-row:has(.arm.active) .spacer {
+    display: none;
+  }
+}
+.snap .btn.icon {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+}
+.snap .btn:not(.active) svg {
+  color: var(--sub);
+}
+.transient-handle {
+  position: absolute;
+  top: 19px;
+  height: 12px;
+  width: 1px;
+  background: #fff;
+  pointer-events: none;
+}
+.transient-handle:after {
+  position: absolute;
+  content: '';
+  left: -3px;
+  top: 0;
+  border-top: 5px solid #fff;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+}
+@media (max-width: 680px) {
+  .snap .btn.icon {
+    display: none;
+  }
+}
+.position > * {
+  pointer-events: none;
+}
+.dismiss-overlay {
+  position: absolute;
+  inset: 111px 0 28px;
+  z-index: 19;
+  background: #0a0c12aa;
+  border: 0;
+  border-radius: 0;
+}
+.dismiss-overlay:focus-visible {
+  outline-offset: -4px;
+}
+@media (max-width: 680px) {
+  .dismiss-overlay {
+    top: 137px;
+  }
+}
+@media (max-width: 960px) {
+  .statusbar button {
+    max-width: 64vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.unavailable,
+.rescue section {
+  padding: 20px;
+  background: var(--panel);
+  max-width: min(440px, 96vw);
+  margin: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.rescue,
+.unavailable {
+  width: 100%;
+  height: 100%;
+}
+main > .unavailable {
+  width: 216px;
+  min-width: 150px;
+}
+.rescue section {
+  border-radius: 10px;
+  gap: 18px;
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+}
+.rescue h1 {
+  font-size: 22px;
+}
+.rescue p,
+.unavailable p {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.rescue details,
+.unavailable details {
+  user-select: text;
+}
+.rescue .btn,
+.unavailable .btn {
+  border-color: #636c79;
+}
+.ruler.scrub-mode,
+.ruler.scrub-mode:active {
+  cursor: ew-resize;
+  box-shadow: inset 0 -2px var(--accent);
+  background: #2b382e;
+}
+.audible-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.audible-status .meter {
+  width: 90px;
+}
+.statusbar .toast {
+  position: static;
+  background: none;
+  box-shadow: none;
+  border: none;
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  min-width: 100px;
+  max-width: none;
+  padding: 0;
+  height: 100%;
+  font-size: 11px;
+  color: #e2e8ed;
+  overflow: hidden;
+  z-index: auto;
+}
+.statusbar .toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.statusbar .toast > .btn.icon {
+  width: 25px;
+  min-width: 25px;
+  height: 24px;
+}
+.statusbar .toast svg {
+  flex-shrink: 0;
+}
+.toast.warning {
+  pointer-events: none;
+  bottom: 76px;
+  max-height: 35vh;
+  overflow: auto;
+}
+.toast.warning .btn {
+  pointer-events: auto;
+}
+@media (max-width: 680px) {
+  .statusbar .toast {
+    position: fixed;
+    z-index: 60;
+    bottom: 31px;
+    left: 5px;
+    right: 5px;
+    max-height: 65px;
+    height: auto;
+    background: #262d35;
+    pointer-events: none;
+    padding: 5px 10px;
+  }
+  .statusbar .toast span {
+    white-space: normal;
+    max-height: 53px;
+  }
+  .statusbar .toast .btn {
+    pointer-events: auto;
+  }
+}
+.meter.over {
+  position: relative;
+}
+.meter.over:after {
+  content: '!';
+  position: absolute;
+  right: 0;
+  top: -2px;
+  background: var(--hot);
+  color: #18191b;
+  font: 700 11px/14px var(--mono);
+  width: 13px;
+  border-radius: 2px;
+  text-align: center;
+  z-index: 1;
+  box-shadow: 0 0 0 1px #18191b;
+}
+.live-levels b.hot,
+.live-levels .hot b {
+  color: var(--hot);
+}

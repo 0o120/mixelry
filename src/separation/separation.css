@@ -1,0 +1,59 @@
+.source-estimator,
+.source-estimator .source-model,
+.source-original > div {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.source-estimator {
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.source-estimator .source-model {
+  padding: 13px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  gap: 9px;
+  background: var(--panel);
+}
+.source-original {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.source-original > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+}
+.source-original > div {
+  gap: 2px;
+}
+.source-estimator strong {
+  font-weight: 600;
+}
+.source-estimator code {
+  font: 11px var(--mono);
+  color: var(--accent);
+  display: block;
+  margin: 6px 0;
+  user-select: all;
+}
+.source-estimator label,
+.source-estimator summary {
+  font-size: 12px;
+}
+.source-estimator .source-model details {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.source-estimator details:not([open]) summary {
+  margin: 0;
+}
+.source-estimator details[open] .btn {
+  margin-top: 7px;
+}
+.source-estimator details[open] p {
+  margin-top: 5px;
+}

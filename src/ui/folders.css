@@ -1,0 +1,68 @@
+.folder-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  border-bottom: 1px solid #12151a;
+  background: color-mix(in srgb, var(--track) 6%, #191c20);
+}
+.folder-heading {
+  border-right: 1px solid #111216;
+  background: #262a32;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  min-width: 0;
+}
+.folder-heading .btn {
+  min-width: 23px;
+  height: 23px;
+  padding: 1px;
+  font-size: 11px;
+}
+.folder-toggle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  padding: 2px 0;
+  height: 29px;
+  text-align: left;
+  gap: 5px;
+}
+.folder-toggle svg {
+  width: 14px;
+  color: var(--track);
+}
+.folder-toggle strong {
+  font-size: 12px;
+  font-weight: 570;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-toggle small {
+  color: #b2bbc9;
+  font: 11px var(--mono);
+  margin-left: auto;
+}
+.folder-preview {
+  overflow: hidden;
+  position: relative;
+  height: 100%;
+  cursor: pointer;
+}
+.folder-preview canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.folder-row button:focus-visible {
+  outline-offset: -2px;
+}
+.folder-row button:hover {
+  background: #ffffff0c;
+}

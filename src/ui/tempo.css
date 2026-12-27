@@ -1,0 +1,149 @@
+.tempo-view {
+  flex: none;
+  display: grid;
+  position: relative;
+  border-bottom: 1px solid #414955;
+  background: #1a1e24;
+}
+.tempo-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  background: #20232b;
+  border-right: 1px solid #111418;
+  padding: 4px 10px;
+  min-width: 0;
+  overflow: auto;
+}
+.tempo-head label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  gap: 5px;
+}
+.tempo-head .num {
+  width: 65%;
+  height: 23px;
+  font-size: 11px;
+}
+.tempo-head .btn,
+.tempo-head .btn.icon {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+.tempo-head .btn.icon {
+  width: 25px;
+}
+.tempo-plot,
+.region-bands {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+}
+.tempo-plot svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tempo-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 21px;
+  height: 21px;
+  cursor: move;
+  touch-action: none;
+  z-index: 3;
+}
+.tempo-node:before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: #795d44;
+  border-radius: 50%;
+  border: 2px solid #f3c484;
+}
+.tempo-node[aria-pressed='true']:before {
+  background: #f3c484;
+  box-shadow: 0 0 0 3px #f3c48444;
+}
+.tempo-node span {
+  position: absolute;
+  left: 19px;
+  bottom: 15px;
+  font: 11px var(--mono);
+  color: #ffe2b6;
+  text-shadow: 0 0 3px #12141c;
+  pointer-events: none;
+}
+.tempo-node span.below {
+  top: 17px;
+  bottom: auto;
+}
+.map-signature {
+  position: absolute;
+  top: 2px;
+  font: 11px var(--mono);
+  color: #bdd3fb;
+  pointer-events: none;
+}
+.map-signature.key {
+  top: auto;
+  bottom: 3px;
+  color: #c7bbe4;
+}
+.region-bands {
+  overflow-y: auto;
+  cursor: default;
+  touch-action: pan-y;
+}
+.region-bands p {
+  padding: 20px;
+}
+.region-bar {
+  position: absolute;
+  height: 26px;
+  padding: 0 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  justify-content: flex-start;
+  color: #cce0ff;
+  background: #2e435f;
+  border-left: 3px solid #a6cbff;
+  border-radius: 2px;
+  font-size: 12px;
+}
+.region-bar:hover,
+.region-bar:focus-visible {
+  background: #456488;
+}
+.center:has(.tempo-view) > .dock.expanded {
+  max-height: 48%;
+}
+@media (max-width: 700px) {
+  .tempo-head {
+    padding-inline: 4px;
+  }
+  .tempo-head .btn {
+    padding-inline: 3px;
+  }
+}
+#live-bpm {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+}
+#meter-now {
+  pointer-events: none;
+}
+.tempo-list .between {
+  flex-wrap: wrap;
+}
