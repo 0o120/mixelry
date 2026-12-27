@@ -40,7 +40,7 @@ jobs:
           node scripts/media-codec-kit.ts --archive
           node scripts/package-review.mjs --pages
       - name: Test staged project paths and archive restoration
-        run: npx playwright test --project=chromium tests/e2e/session.spec.ts
+        run: npx playwright test --project=chromium tests/e2e/session.spec.ts tests/e2e/model-download.spec.ts
         env:
           MX_DIST: artifacts/pages-site
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

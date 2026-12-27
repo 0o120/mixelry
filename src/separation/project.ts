@@ -3,6 +3,7 @@ import { decode } from '../media'
 import type { AudioClip, MediaFile, Project, Song } from '../model'
 import type { Studio } from '../studio'
 import { separateSource, type Report } from './index'
+import type { ModelInput } from './model'
 
 function title(role: number) {
   return role === 0 ? 'Vocals' : 'Accompaniment'
@@ -51,7 +52,7 @@ function levels(report: Report) {
   }
 }
 
-export async function estimate(u: Studio, models: File[], gpu: boolean, success: () => void) {
+export async function estimate(u: Studio, models: ModelInput[], gpu: boolean, success: () => void) {
   if (!u.writable()) return
   u.commitPreview()
   const clip = u.clip

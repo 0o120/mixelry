@@ -1,6 +1,6 @@
 import { References } from './Compare'
 import { useState } from 'react'
-import { AudioLines, Microscope } from 'lucide-react'
+import { AudioLines, Microscope, Split } from 'lucide-react'
 import { clock } from '../domain'
 import type { AudioClip } from '../model'
 import { Sync } from '../analysis/sync/Sync'
@@ -44,6 +44,22 @@ export function AudioAnalysis({ u }: Props) {
               </option>
             ))}
           </select>
+        )}
+        {active && (
+          <Btn
+            title="Separate source"
+            className="analysis-separate"
+            onClick={() => {
+              // The analysis picker can show a clip even when nothing is selected.
+              if (u.clip?.id !== active.id || u.selected.length !== 1) {
+                const source = options.find((i) => i.clip.id === active.id)
+                if (source) u.select(source.track.id, active.id)
+              }
+              u.open('separation')
+            }}
+          >
+            <Split /> Separate source
+          </Btn>
         )}
         {(
           [

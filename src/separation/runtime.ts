@@ -1,7 +1,17 @@
 import * as ort from 'onnxruntime-web/webgpu'
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 import { hashBytes } from '../storage/hash'
-import { BINS, ELEMENTS, PAIR, selectModels, WINDOWS, type Mode, type Predictor, type Role } from './model'
+import {
+  BINS,
+  ELEMENTS,
+  PAIR,
+  selectModels,
+  WINDOWS,
+  type Mode,
+  type ModelInput,
+  type Predictor,
+  type Role,
+} from './model'
 
 const dims = [2, 1, WINDOWS, BINS]
 
@@ -26,8 +36,8 @@ function metadata(session: ort.InferenceSession) {
   }
 }
 
-async function verified(file: Blob, role: Role) {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+async function verified(file: ModelInput, role: Role) {
+  const bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
   if (bytes.length !== PAIR[role].size || hashBytes(bytes) !== PAIR[role].digest)
     throw new Error(
       'The ' + role + ' model checksum differs from the supported release. No graph was loaded.',
@@ -66,9 +76,9 @@ export class Estimator {
   private sessions: ort.InferenceSession[] = []
   private device?: GPUDevice
   private lost = false
-  private constructor(private files: Record<Role, Blob>) {}
+  private constructor(private files: Record<Role, ModelInput>) {}
 
-  static async create(files: Blob[], gpu: boolean) {
+  static async create(files: ModelInput[], gpu: boolean) {
     const selected = selectModels(files)
     const runtime = new Estimator(selected)
     ort.env.logLevel = 'error'

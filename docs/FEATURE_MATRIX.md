@@ -52,7 +52,7 @@ C = Chrome, E = Edge, F = Firefox, W = Playwright WebKit. A dash means no browse
 |D2b|E|Starter packs|Original instrument presets, exportable user collections|Import/remove with provenance|C E F W, unit|verified for eight local percussion kits, 240 distinct single strikes, velocity layers, sampler creation, removal and portable .mxpack. Optional presets load locally. Commercial-catalog breadth differs|
 |D3a|S|Align related sources|Signed correlation, drift, residuals, anchors and reject|Offset, polarity, drift, silence and unrelated fixtures|C E F W, unit|partial, drift through changing rate, subframe anchors, signed report, rejected splices, aligned A−B zero on C E F, one-hour synthetic case. See ALIGNMENT.md|
 |D3b|S|Spectral analysis and repair|Linked STFT, selectable windows, ranges, click and noise audition|On-bin calibration and null recombination|C E F W, unit|partial, FFT calibration, multi-rate CPU/GPU, linked hover, mapped repair, transient retention, real worklet A/B/removed and streamed print. See SPECTRAL.md|
-|D4a|X|Estimate sources from one mix|Validate user weights, windowed local inference, CPU fallback|Supply approved pair, compare tensors and recombined PCM, cancel, reopen and retry offline|C E F W|verified for selected Spleeter pair with synthetic signal. Optional weights required. Separate CPU, GPU and device loss proofs. No real-music quality assessment|
+|D4a|X|Estimate vocals and accompaniment from a mix|Analysis or clip menu, on-demand download to tab memory, local files, CPU fallback|Cancel, reject incorrect bytes, reuse or forget, reload, verify recombination and manual offline use|C E F W|Supports the pinned Spleeter 2stems FP32 pair. Download requires a connection. For a cold offline start use local files. Synthetic tests only. See SEPARATION.md.|
 |D5a|M|Picture track|Import, offset, thumbnails, trim, seek, frame step and VFR|Align impulse to frame at end|C E F W|partial, linked and VFR cross-origin fixtures passed C E F. W only title/still and aligned WAV. Physical Safari untested|
 |D5b|O|Video production|Stills, text, transitions, FX and local muxing|Decode timestamps or deliver aligned audio|C E F|partial, 24 fps cuts plus 2,881 frames at 30000/1001. Chrome and Edge passed MP4/WebM, 4,614,210 audio frames, exact WAV tail and cancellation at both URL paths. WebKit skips AVC. See MEDIA.md.|
 |V1|P|Undo, versions and compare|Named histories, branching, tags, diff, blind A/B and partial restore|Save A/B and reopen both|C E F W|verified for named branches, tags, blind switches except W, overlay, scoped restore, new fork, conflict dependencies and an additional 60 s pre-rolled comparison. Frame or beat starts, LUFS trim, offline residuals, difference WAV and cancellation in C F W|
@@ -98,7 +98,7 @@ Each browser identifier below is the stem of a file in `tests/e2e`. For example,
 | D1a, D1b | performance, performance-gate, reliability, midi-rescue | performance, engine-clock, engine-worklet |
 | D2a, D2b | library, collection, packs, kits | library, library-kits, media-packs |
 | D3a, D3b | align, gpu, spectral | align, spectral, accel, analysis |
-| D4a | separation | separation |
+| D4a | separation, model-download | separation, model-download |
 | D5a, D5b | video | media-video, media-member |
 | V1, V2, V3 | archive, history, version-check, projects, midi-rescue, storage-dense, reliability | history, version-signal, storage, storage-history, storage-recovery, storage-local |
 | O1, O2, O3 | delivery, source, session | media-member, media-pcm, media-stream, media-render, render-seek |

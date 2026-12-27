@@ -2,6 +2,17 @@
 
 Paths under `artifacts/` identify local verification output. Raw traces, recordings and generated test projects stay on the test machine. Run the checks in [the README](../README.md#verify) to generate new evidence.
 
+## On-demand stem separation in the browser
+
+The 2026-12-27 build with entry index-9rsoTPAN.js adds **Download & separate**. The optional network access is limited to a fixed Hugging Face release and its model delivery path. Opening the studio, accessing Analysis or the separation panel, and using the local file picker still require no third-party requests. The source inputs and clip data stay in the browser. The two downloaded arrays live only in tab memory.
+
+- An independent build from the reviewed source archive matched all 651 input digests and 127 runtime files. It passed 617 expanded unit checks, four package checks, TypeScript, lint and formatting. All 131 files passed HTTP validation on each URL path.
+- At /mixelry/ all 50 targeted tests passed across Chromium, Chrome, Edge, Firefox and Windows WebKit. They covered Analysis, privacy, cancellation, errors, the production connection policy, the manual picker, offline runtime, estimates, reuse and release. Automated tests used intercepted responses with local fixtures, including a single changed byte in an otherwise correct second model. No inference worker loaded for the damaged pair. Retry, cancellation, **Forget models** and reload were checked separately.
+- At / the extracted site passed 33 Chrome and Edge cases with three browser-specific exclusions. Both primary browsers restored 34 revisions across origins and matched 328,214 stereo frames. The dialog and primary action were also checked at widths of 390, 935 and 1,366 CSS pixels.
+- In separate real-network checks, Chrome, Edge and Firefox downloaded the actual two pinned FP32 files in fresh contexts. Each browser separated the generated 1.5-second stereo probe twice. There were no file pickers or automatic save prompts. The second run made no additional model request. Reloading brought back the two audio tracks and the download option. The 66,150-frame per-channel result was checked from a full-history project. These measurements cover signal accuracy and integration. Listening quality on real recordings remains unverified.
+
+See [source separation](SEPARATION.md) for the command and supported model. Local evidence includes artifacts/stems0538.log, artifacts/verified-0539 and artifacts/stem-browser-qa0540/results.json.
+
 ## Windows review before publication
 
 The Windows review bundle (`artifacts/review/59fa44ed88ef066c/mixelry-site.zip`) is 14,186,795 bytes. Its SHA-256 is `2dc42b82c43d4fc3197567be3825dcceeb960e69bfbc943466b68be2234a2955`. Each of its 129 HTTP resources passed validation at both paths. The build input comparison at artifacts/verified-0251/comparison.json shows that the only changes from 01:59 are in the three regression tests for punch status, Touch fader observation and interrupted recording. All 125 runtime resources and the entire codec archive match their earlier counterparts byte for byte. The preview returned the corresponding bytes for every runtime file. At 04:17 UTC the last preview check played and reopened the test instrument in Chrome. The linked example project produced 336,000 stereo frames at peak 0.41244492 in both primary browsers, with no reported errors. See artifacts/handoff0417-*.log.

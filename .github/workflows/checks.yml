@@ -27,6 +27,8 @@ jobs:
       - run: npm run build
       - name: Plain static host under a project prefix
         run: npx playwright test --project=chromium tests/e2e/smoke.spec.ts tests/e2e/piano.spec.ts tests/e2e/archive.spec.ts
+      - name: Check separation controls and network policy without external downloads
+        run: npx playwright test --project=chromium tests/e2e/model-download.spec.ts tests/e2e/separation.spec.ts
       - name: Check live worklet at both URLs
         run: npm run test:probe
       - name: Fast DSP benchmark

@@ -14,6 +14,7 @@ import { defaults, shortcut } from './shortcuts'
 export type Action = {
   id: string
   title: string
+  keywords?: string
   shortcut?: string
   run: () => unknown
   scope?: 'track' | 'clip' | 'timeline'
@@ -475,6 +476,7 @@ export function commands(u: Studio): Action[] {
     {
       id: 'separate',
       title: 'Separate source',
+      keywords: 'stem separation separate stems isolate vocals accompaniment instrumental spleeter',
       enabled: available && clip?.kind === 'audio',
       run: () => u.open('separation'),
       scope: 'clip',

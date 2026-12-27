@@ -8,6 +8,7 @@ The first build used Node 24.15.0, npm 11.12.1, Windows, FFmpeg and local browse
 - Immutable edits build a revision graph. Saves can observe a previous graph but must publish a durable pointer before reporting success. Media, UI state, microphone grants and preview state stay separate. Shared assets are referenced by their hash. Restoring a version adds a revision.
 - One live transport with a shared deterministic block renderer. Offline audio and import work run in workers. Isolation and GPU access are optional. Real-world device results are distinct from headless measurements.
 - Treat imported projects as untrusted data. No code or remote-resource loader in a project. No accounts, telemetry, external content fetching, private test media or credentialed test contexts. The project format is documented in STORAGE.md. Browser storage is origin scoped.
+- The optional **Download & separate** action fetches two fixed, verified model buffers into tab memory. src/separation/model.ts supplies the same URLs to the downloader and to the document connection policy. src/separation/download.ts accepts no project data, overrides or arbitrary addresses. Model verification precedes inference in the worker even if the page already verified the downloaded bytes. The offline shell, projects and backups never contain model weights.
 
 ## Related code inspected read-only
 

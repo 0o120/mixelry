@@ -77,7 +77,7 @@ export function CommandPanel({ u }: Props) {
   const keymap = u.panel === 'shortcuts'
   const options = commands(u).filter(
     (c) =>
-      (c.title + ' ' + shortcut(c)).toLowerCase().includes(query.trim().toLowerCase()) &&
+      [c.title, shortcut(c), c.keywords].join(' ').toLowerCase().includes(query.trim().toLowerCase()) &&
       (keymap || c.enabled !== false),
   )
   const el = useRef<HTMLDivElement>(null)

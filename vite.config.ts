@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { MODEL_DELIVERY, MODEL_URLS } from './src/separation/model'
+
+const modelEndpoints = [...Object.values(MODEL_URLS), MODEL_DELIVERY].join(' ')
 
 export default defineConfig({
   base: './',
@@ -12,7 +15,7 @@ export default defineConfig({
         return html.replace(
           '<head>',
           `<head>
-        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob: data:; media-src 'self' blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">`,
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src 'self' blob: data: ${modelEndpoints}; media-src 'self' blob:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">`,
         )
       },
     },

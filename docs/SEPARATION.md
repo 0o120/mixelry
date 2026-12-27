@@ -4,10 +4,13 @@
 
 ## Using the estimator
 
-1. Obtain both FP32 files from the [supported model release](https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems/tree/7001ba316a615cacddb3f9ef3ec416661a277e26) if you have permission to use them. No weights ship with mixelry.
-2. Select one mono or stereo clip. In the clip editor, context menu or command palette, choose **Separate source**. Select both ONNX files at once. The app verifies the precise byte sizes and SHA-256 checksums before creating either inference session.
-3. Use the CPU default or request WebGPU. Choose **Estimate sources**. Canceling stops the worker and discards partial results. Both outputs must decode with the original dimensions before insertion.
-4. Two new tracks begin muted. Mute the original and unmute the estimates to audition. Undo removes the insertion in one step. The printed files travel with a portable project. Playing them back requires no weights.
+1. Right-click a mono or stereo clip and choose **Separate source**. The same command is in **Analysis** next to the clip picker, in **Editor → Clip**, and in **Ctrl+K** under “stem separation”.
+2. Choose **Download & separate**. The browser retrieves the two FP32 files directly from the [supported model release](https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems/tree/7001ba316a615cacddb3f9ef3ec416661a277e26), checks both files and starts processing. No file picker or manual loading is needed. Processing uses the CPU unless you select the WebGPU option first.
+3. To stop the download, choose **Cancel download**, press Escape or close the dialog. Once processing begins, choose **Cancel** to discard the unfinished estimates. A failed or interrupted transfer cannot add tracks.
+4. Mute the original and unmute the new vocals or accompaniment track to listen. Both start muted. Undo removes the insertion in one step. The printed audio travels with a portable project and needs no models for playback.
+5. For additional clips in this tab, choose **Estimate sources**. **Forget models** releases the downloaded pair. Reloading or closing the tab also releases it. A new session needs another download or your own files.
+
+To use files you already have permission to use, choose **Choose local files** and select both ONNX files together, then click **Estimate sources**. This path works without contacting Hugging Face. **Forget files** releases a successful manual selection.
 
 Clips inherit native offsets, position, length, fades, clip gain, automation, speed, reverse and warp anchors. They have independent edit identities. The original track's inserts, fader, pan, sends, picture and take membership are omitted. Summing sources before channel processing can differ from a processed mix.
 
@@ -20,7 +23,13 @@ Clips inherit native offsets, position, length, fades, clip gain, automation, sp
 
 The [sherpa-onnx conversion](https://github.com/k2-fsa/sherpa-onnx/tree/master/scripts/spleeter) traces these graphs to Deezer's Spleeter 2stems checkpoint. The [Spleeter paper](https://github.com/deezer/spleeter/blob/master/paper.md) describes code and models as MIT-licensed. The [current README](https://github.com/deezer/spleeter#license) explicitly discusses code licensing. Review rights for the intended material and use. No independent redistribution right for the conversion is asserted.
 
-The 78,636,679-byte pair comes from user-selected Files. After success a tab can reuse those references. **Forget files** releases the selection. Each job verifies the bytes again. FP16, INT8, arbitrary ONNX graphs and four- or five-source variants are unsupported. The app never downloads weights or sends model files, audio, filenames or metadata to a service.
+## Network and storage
+
+The optional request transfers 78,636,679 bytes (about 75 MiB). It starts only on **Download & separate**. Hugging Face and its delivery service receive ordinary request information such as the IP address and model path. The requests contain no audio, user filenames, project details, account tokens or referrer. All inference runs locally. The app does not bundle, mirror or upload weights.
+
+The production connection policy permits the pinned model URLs and their repository-specific delivery path. The downloader requests no HTTP caching and omits credentials. It reads each response into a bounded in-memory buffer, checks the length and SHA-256 digest and releases incomplete results. The worker verifies both inputs again before creating a session. mixelry keeps downloaded weights out of the project, backups, browser databases and offline cache. Browser and OS memory management are outside the application's control.
+
+Downloads that stall for 45 seconds stop. If the network blocks a source, the host changes its delivery location, or a checksum differs, retry or use the local file picker. FP16, INT8, arbitrary ONNX graphs and four- or five-source variants are unsupported.
 
 ## Implementation and limits
 
@@ -33,12 +42,12 @@ The 78,636,679-byte pair comes from user-selected Files. After success a tab can
 
 ## Checks and measurements
 
-Standard tests and the incorrect-weight browser case need no model files. For real inference, set the process environment variable `MX_SPLEETER_DIR` to the directory containing the verified pair outside the repository. The optional reference uses Python with NumPy and native ONNX Runtime. Device-loss testing requires working WebGPU.
+The default tests simulate interruptions without downloading models. Set `MX_SPLEETER_DIR` to a directory containing the verified pair outside the repository to exercise the real models through the manual picker and intercepted download requests. The optional reference uses Python with NumPy and native ONNX Runtime. Device-loss testing requires working WebGPU.
 
 ```powershell
-npx tsx --test tests/separation.test.ts
+npx tsx --test tests/separation.test.ts tests/model-download.test.ts
 npm run build
-npx playwright test tests/e2e/separation.spec.ts --project=chrome --project=msedge --project=firefox --project=webkit
+npx playwright test tests/e2e/separation.spec.ts tests/e2e/model-download.spec.ts --project=chrome --project=msedge --project=firefox --project=webkit
 node scripts/separationProbe.mjs chromium firefox webkit
 $env:MX_BROWSER_CHANNEL = 'chrome'
 node scripts/separationProbe.mjs --gpu --lose

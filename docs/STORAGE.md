@@ -169,7 +169,7 @@ Checksums detect corruption. They do not authenticate authorship. The reader che
 
 `src/storage/offline.ts` registers the worker only on an explicit request from a secure production build. [Service worker lifecycle](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers) is browser-managed. The worker checks each response's length and digest before caching and serves only listed local GETs and the exact shell navigation. A failed update leaves the working version intact. An update waits for old controlled pages to close. There is no forced reload or activation. Reopen the studio after enabling to use it offline. Missing entries can be repaired by enabling again online. Removing the shell deletes only the matching scope's mixelry caches and registration. Browser projects and other scopes remain in place.
 
-The source separation worker and ONNX Runtime Web binary form a separate opt-in group. The default shell excludes them. The [source separation guide](SEPARATION.md) explains installation. User-selected weights never enter the cache. A new shell version can require enabling this group again.
+The source separation worker and ONNX Runtime Web binary form a separate opt-in group. The default shell excludes them. The [source separation guide](SEPARATION.md) explains installation. Downloaded models stay in tab memory. Neither downloaded nor manually selected models enter the offline cache. A new shell version can require enabling this group again.
 
 ## Repeatable checks
 

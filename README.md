@@ -4,6 +4,8 @@
 
 A local-first multitrack studio served as static files. Record dry PCM, arrange imported audio and MIDI, shape instruments and mixes, compare versions and deliver audio or picture. Projects and media stay on the device. The build has no application server, account system, telemetry, remote fonts, remote plug-ins or runtime CDN.
 
+**Separate vocals and accompaniment** · Right-click an audio clip and choose **Separate source → Download & separate**. You can also start in **Analysis**. The browser downloads about 75 MiB from Hugging Face only when requested. Both models stay in memory for this tab and audio processing stays on your device. You can also choose local files.
+
 **Public beta** · Start with desktop Chrome or Edge. Drop an audio file onto the timeline or add an instrument. Press Space to play or pause. See the [test report](docs/TEST_REPORT.md) for measured coverage and the [feature matrix](docs/FEATURE_MATRIX.md) for known gaps and platform limits.
 
 **Moving a local project to Pages** · In the original studio, choose **Save portable project → Download full history**. Drop the saved `.mixelry` file onto the hosted studio. The two addresses have separate browser libraries. Keep a portable backup before changing browsers or clearing site data.
@@ -82,7 +84,7 @@ If interrupted, reopen the same origin and use **Project → Recovery**. Restore
 
 Desktop Chrome and Edge on Windows are the primary targets. Firefox is exercised with its Playwright build. Windows Playwright WebKit can edit and render offline but has no AudioContext in this environment. It is not a test of Safari or Apple Silicon. Optional devices and codecs have additional checks in the studio. See the [capability table](docs/TEST_REPORT.md).
 
-Supported interchange includes PCM WAV/BWF and AIFF, FLAC, MP3, Ogg, WebM audio, AAC/M4A where available, MIDI type 0/1, and selected SF2/SFZ mappings. AIFF compression, arbitrary containers, encrypted content, proprietary session formats, desktop plug-ins and ASIO drivers have no general compatibility guarantee. See [audio and picture](docs/MEDIA.md), [instrument packs](docs/PACKS.md), [score](docs/SCORE.md) and [optional source separation](docs/SEPARATION.md). Model files are separately supplied by the user and verified locally.
+Supported interchange includes PCM WAV/BWF and AIFF, FLAC, MP3, Ogg, WebM audio, AAC/M4A where available, MIDI type 0/1, and selected SF2/SFZ mappings. AIFF compression, arbitrary containers, encrypted content, proprietary session formats, desktop plug-ins and ASIO drivers have no general compatibility guarantee. See [audio and picture](docs/MEDIA.md), [instrument packs](docs/PACKS.md), [score](docs/SCORE.md) and [optional source separation](docs/SEPARATION.md). The optional download and manual file picker both verify the supported models locally.
 
 ## Development map
 
@@ -93,7 +95,7 @@ Supported interchange includes PCM WAV/BWF and AIFF, FLAC, MP3, Ogg, WebM audio,
 | DSP and devices | src/engine, src/capture.ts, src/midi.ts, src/live.ts | One activated context, shared block renderer, bounded streaming and recovery, offline parity |
 | Media | src/media | Local worker pool, typed requests, streaming encoders and independent validation |
 | Versions and storage | src/storage, src/session.ts, src/history.ts | Immutable assets, checksums, publish-last generations, retained recovery copies |
-| Analysis | src/analysis, src/separation | Local workers, confidence checks, cancellation and no model downloads |
+| Analysis | src/analysis, src/separation | Local inference, opt-in model download, checksum verification and cancellation |
 | Release checks | scripts, tests, .github/workflows | Static subpath tests, license generation, separate test-only builds |
 
 [Architecture](docs/ARCHITECTURE.md) and [engine details](docs/ENGINE.md) cover timing, render paths and tradeoffs. For a new trusted processor, declare stable IDs, defaults, automation rates, units, version, layout, latency and tails in src/engine. Implement prepare, process, reset and state migration. Register it in the local catalog and add response, stability, latency, bypass and worker/live tests. Never interpret project data as program code. For a new codec, implement the worker, validate actual configuration and packets, include its licensing and source materials and extend independent decoder tests before exposing it. See [delivery implementation](docs/MEDIA.md).

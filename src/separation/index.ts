@@ -1,5 +1,13 @@
 import type { Job, PCM } from '../model'
-import { selectModels, sourceShape, type JobRequest, type Options, type Reply, type Result } from './model'
+import {
+  selectModels,
+  sourceShape,
+  type JobRequest,
+  type ModelInput,
+  type Options,
+  type Reply,
+  type Result,
+} from './model'
 
 export { MODEL, PAIR, selectModels, sourceShape } from './model'
 export type { Options, Result, Report } from './model'
@@ -55,7 +63,7 @@ function work(request: JobRequest, job: Job) {
 
 export async function separateSource(
   source: PCM,
-  models: Blob[],
+  models: ModelInput[],
   options: Options = { gpu: false },
   job: Job = {},
 ): Promise<Result> {

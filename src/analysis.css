@@ -16,7 +16,14 @@
   background: #1a1d22;
 }
 .audio-analysis > .piano-tools select {
-  max-width: 250px;
+  max-width: min(250px, 46%);
+}
+.audio-analysis .analysis-separate {
+  border-color: var(--edge);
+  color: var(--text);
+}
+.audio-analysis .analysis-separate svg {
+  color: var(--accent);
 }
 .spectral-tile,
 .live-scope {

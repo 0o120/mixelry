@@ -57,3 +57,33 @@
 .source-estimator details[open] p {
   margin-top: 5px;
 }
+
+.source-estimator .model-ready {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 12px;
+}
+.source-estimator .model-actions .btn.primary {
+  flex: 1 0 auto;
+}
+.model-transfer {
+  display: grid;
+  gap: 9px;
+  font-size: 12px;
+}
+.model-transfer progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--accent);
+}
+.model-transfer .btn {
+  justify-self: start;
+}
+@media (max-width: 440px) {
+  .source-estimator .model-actions .btn {
+    width: 100%;
+  }
+}

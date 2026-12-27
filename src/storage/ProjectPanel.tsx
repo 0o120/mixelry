@@ -1019,7 +1019,7 @@ function Storage({ u, run, busy }: PageProps) {
           {ready && (
             <p>
               {separation
-                ? 'Source separation runtime installed. Supply model files separately.'
+                ? 'Source separation runtime installed. For an offline start, choose local model files.'
                 : 'The optional source separation runtime can be added in Separate source.'}
             </p>
           )}
