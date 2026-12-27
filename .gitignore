@@ -23,6 +23,7 @@ playwright-report/
 *.ogg
 *.webm
 *.zip
+!vendor/codec-sources.zip
 .env*
 .DS_Store
 

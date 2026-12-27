@@ -100,7 +100,7 @@ Supported interchange includes PCM WAV/BWF and AIFF, FLAC, MP3, Ogg, WebM audio,
 
 ## Review a distribution
 
-`npm run build` creates the runnable local dist directory. The [release instructions](docs/RELEASE.md) describe the separate, larger distribution bundle, its source inventory and a verified rebuild. On a fresh checkout, provision the pinned source kit with `node scripts/media-codec-kit.ts --fetch` after building. Once the kit is present, run `npm run package:review` to create artifacts/review/<build-id>/mixelry-site.zip, SHA256SUMS.txt and the adjacent site folder. It includes source archives, locked dependency information and relinking materials at **sources/index.html**. npm run test:review checks packaging separately from the DSP tests. Keep portable projects and personal files out of all build inputs.
+`npm run build` creates the runnable local dist directory. The [release instructions](docs/RELEASE.md) describe the separate, larger distribution bundle, its source inventory and a verified rebuild. A fresh checkout includes a [verified codec source snapshot](vendor/README.md). After building, create the `artifacts` directory if needed and extract `vendor/codec-sources.zip` into it. The manual Pages job does this automatically. Once the kit is present, run `npm run package:review` to create artifacts/review/<build-id>/mixelry-site.zip, SHA256SUMS.txt and the adjacent site folder. It includes source archives, locked dependency information and relinking materials at **sources/index.html**. npm run test:review checks packaging separately from the DSP tests. Keep portable projects and personal files out of all build inputs.
 
 ## Static hosting and migration
 

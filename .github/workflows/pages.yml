@@ -34,7 +34,10 @@ jobs:
       - name: Prepare matching source and relinking downloads
         run: |
           node scripts/media-provenance.ts
-          node scripts/media-codec-kit.ts --fetch --archive
+          sha256sum --check vendor/SHA256SUMS
+          mkdir -p artifacts
+          unzip -q vendor/codec-sources.zip -d artifacts
+          node scripts/media-codec-kit.ts --archive
           node scripts/package-review.mjs --pages
       - name: Test staged project paths and archive restoration
         run: npx playwright test --project=chromium tests/e2e/session.spec.ts
