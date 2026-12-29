@@ -278,6 +278,9 @@ export function Mixer({ u }: Props) {
         <Btn title="Cue mix" active={u.transport.auditioningCue} onClick={() => u.open('cue')}>
           Cue mix
         </Btn>
+        <Btn title="Mixer snapshots" onClick={() => u.open('snapshots')}>
+          Snapshots
+        </Btn>
         <Btn title="VCA groups" onClick={() => u.open('vca')}>
           VCA groups
         </Btn>

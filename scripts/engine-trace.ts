@@ -47,6 +47,8 @@ export async function startWorkletTrace(browser: Browser) {
         p99: percentile(0.99),
         max: percentile(1),
         misses: sorted.filter((x) => x > budget).length,
+        peakCallback: values.indexOf(sorted[sorted.length - 1]),
+        firstOverBudget: values.findIndex((x) => x > budget),
         p99Percent: +((100 * percentile(0.99)) / budget).toFixed(2),
       }
     }

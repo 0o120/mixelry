@@ -151,6 +151,25 @@ class Voice {
 }
 
 type Target = Stereo & { muted: boolean; audible: boolean; receivesVoice: boolean }
+type PressureCurve = { gain: Float64Array; brightness: number }
+
+/** Build only for an explicit patch mapping. All layers on the instrument
+ * share one table. No allocation or dB conversion in a render quantum. */
+function pressureCurve(track: Track): PressureCurve | undefined {
+  const shape = track.patch?.pressure
+  if (!shape) return
+  const level = bound(shape.gainDb, -36, 12)
+  return {
+    gain: Float64Array.from({ length: 128 }, (_, value) => gain((level * value) / 127)),
+    brightness: bound(shape.brightness, -1, 1),
+  }
+}
+function pressureLevel(state: Expression, pitch: number, shape?: PressureCurve) {
+  const key = state.aftertouch?.[pitch] ?? 0
+  return shape
+    ? (1 + 0.25 * state.pressure) * shape.gain[Math.round(127 * key)]
+    : 1 + 0.25 * (state.pressure + key)
+}
 
 function chokeGroup(drums: boolean, pitch: number) {
   return drums && (pitch === 42 || pitch === 44 || pitch === 46 || pitch === 64) ? 1 : 0
@@ -211,6 +230,7 @@ export class VoiceBank {
     inst: Instrument = track.instrument ?? { type: 'synth', params: {} },
     depth = 0,
     inherited?: Record<string, string>,
+    private readonly pressure = pressureCurve(track),
   ) {
     if (depth > 8) throw new Error('Instrument layers exceed the supported depth')
     // Leave the serialized future state untouched. Its children have
@@ -266,7 +286,8 @@ export class VoiceBank {
     if (this.type === 'sampler') this.samples = new SampleMap(inst, sources, outputRate, this.tune)
     this.outputs = inst.outputs ?? inherited
     this.layers = (inst.layers ?? []).map(
-      (layer) => new VoiceBank(track, sources, time, rate, outputRate, layer, depth + 1, this.outputs),
+      (layer) =>
+        new VoiceBank(track, sources, time, rate, outputRate, layer, depth + 1, this.outputs, this.pressure),
     )
     const count = current ? Math.round(bound(params.voices ?? host?.voices ?? 32, 1, 64)) : 0
     this.glide = count === 1 && this.type === 'analog' ? bound(params.glide ?? 0, 0, 1) : 0
@@ -599,6 +620,8 @@ export class VoiceBank {
     const lane = v.lane
     let point = lane?.index(frame + from * step) ?? 0
     let state = lane ? lane.values[point] : this.expression[v.channel]
+    let expressionGain = pressureLevel(state, v.pitch, this.pressure)
+    let expressionColor = (this.pressure?.brightness ?? 0) * (state.aftertouch?.[v.pitch] ?? 0)
     const releaseAmp = this.envelope(release - v.start)
     let modalPitch = 0
     if (
@@ -613,18 +636,20 @@ export class VoiceBank {
     for (let i = from; i < to; i++) {
       const t = frame + i * step
       if (lane) {
-        while (point + 1 < lane.values.length && lane.values[point + 1].frame <= t)
+        while (point + 1 < lane.values.length && lane.values[point + 1].frame <= t) {
           state = lane.values[++point]
+          expressionGain = pressureLevel(state, v.pitch, this.pressure)
+          expressionColor = (this.pressure?.brightness ?? 0) * (state.aftertouch?.[v.pitch] ?? 0)
+        }
       }
       const parameterFrame = automationFrame === frame ? t : automationFrame + i * step
       const age = t - v.start
       const time = (state.at(t) - v.pitchOrigin) / this.rate
-      const pressure = state.pressure + (state.aftertouch?.[v.pitch] ?? 0)
       let a =
         (this.dynamicLevel ? v.level * gain(this.dynamicLevel.at(parameterFrame)) : amp) *
         state.expression *
         state.volume *
-        (1 + 0.25 * pressure)
+        expressionGain
       if (v.volume && clip) a *= gain(v.volume.at(t - clip.start))
       if (clip && (clip.fadeIn || clip.fadeOut)) a *= clipFade(clip, t - clip.start)
       if (!excluded && t >= v.choke) a *= Math.max(0, 1 - (t - v.choke) / this.choke)
@@ -641,7 +666,7 @@ export class VoiceBank {
           modalPitch = state.pitch
         }
         const brightness = this.dynamicBrightness?.at(parameterFrame) ?? this.tone.brightness
-        this.modal.step(brightness + state.timbre - 0.5 + state.modulation * 0.18)
+        this.modal.step(brightness + state.timbre - 0.5 + state.modulation * 0.18 + expressionColor)
         l[i] += this.modal.left * a * state.panL
         r[i] += this.modal.right * a * state.panR
       } else if (v.zone) {
@@ -686,7 +711,7 @@ export class VoiceBank {
         }
         const elapsed = age / this.rate,
           depth = state.modulation + vibrato,
-          color = state.timbre - 0.5 + tint
+          color = state.timbre - 0.5 + tint + expressionColor
         let value = this.tone.value(phase, width, elapsed, depth, color)
         if (v.ladder) {
           const mod =

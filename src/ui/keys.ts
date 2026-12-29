@@ -12,7 +12,7 @@ export function useTouchKeys(u: Studio, trackId?: string, velocity = 100, channe
     function clear() {
       for (const [key, state] of keys) {
         window.clearTimeout(state.timer)
-        if (trackId && state.started) u.midi.keyboard(trackId, key, 0, channel)
+        if (trackId && state.started) u.midi.keyboard(trackId, key, 0, channel, 'touch')
       }
       keys.clear()
     }
@@ -32,7 +32,7 @@ export function useTouchKeys(u: Studio, trackId?: string, velocity = 100, channe
     const stop = () => {
       if (live.current.get(pitch) !== state) return
       live.current.delete(pitch)
-      if (state.started) u.midi.keyboard(trackId!, pitch, 0, channel)
+      if (state.started) u.midi.keyboard(trackId!, pitch, 0, channel, 'touch')
     }
     const remaining = 50 - (performance.now() - state.began)
     if (remaining > 0 && !cancel) state.timer = window.setTimeout(stop, remaining)
@@ -53,7 +53,7 @@ export function useTouchKeys(u: Studio, trackId?: string, velocity = 100, channe
       if (live.current.get(pitch) !== state) return
       state.began = performance.now()
       state.started = true
-      u.midi.keyboard(trackId, pitch, velocity, channel)
+      u.midi.keyboard(trackId, pitch, velocity, channel, 'touch')
       if (state.released) release(pitch)
     })
   }

@@ -35,9 +35,9 @@ async function setup(p: Page) {
   await position(p, 144000)
   await p.keyboard.press('s')
   await expect(clip(p)).toHaveCount(3)
-  await clip(p).last().click()
+  await clip(p).last().locator('.clip-title').click()
   await p.keyboard.press('Delete')
-  await clip(p).first().click()
+  await clip(p).first().locator('.clip-title').click()
   await p.keyboard.press('Delete')
   await expect(clip(p)).toHaveAccessibleName(/48000 to 144000 frames/)
   await saved(p)
@@ -160,7 +160,7 @@ test('monitor, move, split, nudge and Alt-copy all work while one HQ stretch is 
   const move = async (index: number, amount: number, copy = false) => {
     const b = (await list.nth(index).boundingBox())!
     const x = b.x + b.width * 0.32,
-      y = b.y + b.height * 0.62
+      y = b.y + 9
     if (copy) await page.keyboard.down('Alt')
     await page.mouse.move(x, y)
     await page.mouse.down()
@@ -268,9 +268,15 @@ test('incremental extensions preserve all previously stretched samples including
   await expect(all).toHaveCount(9)
   await page.keyboard.press('Delete')
   await expect(all).toHaveCount(6)
-  await all.nth(0).click()
-  await all.nth(2).click({ modifiers: ['Control'] })
-  await all.nth(4).click({ modifiers: ['Control'] })
+  await all.nth(0).locator('.clip-title').click()
+  await all
+    .nth(2)
+    .locator('.clip-title')
+    .click({ modifiers: ['Control'] })
+  await all
+    .nth(4)
+    .locator('.clip-title')
+    .click({ modifiers: ['Control'] })
   await page.keyboard.press('Delete')
   await expect(all).toHaveCount(3)
   await all.first().click()
@@ -333,5 +339,70 @@ test('incremental extensions preserve all previously stretched samples including
   await page.reload()
   await expect(all).toHaveCount(3)
   await saved(page)
+  expect(errors).toEqual([])
+})
+
+test('a tool stays requested through a pending stretch and the last choice wins', async ({ page }) => {
+  const errors = await setup(page)
+  let release!: () => void,
+    blocked = false
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/stretch-groups-*.js', async (route) => {
+    blocked = true
+    await hold
+    await route.continue()
+  })
+  try {
+    await edge(page, false, 0.25, true)
+    await expect.poll(() => blocked).toBe(true)
+    await button(page, 'Studio tools').click()
+    const search = page.getByLabel('Find a tool', { exact: true })
+    await search.fill('Batch export')
+    await search.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Studio tools' })).toBeVisible()
+    await search.fill('Separate source')
+    await search.press('Enter')
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('dialog', { name: 'Separate source' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Batch export' })).toHaveCount(0)
+  await button(page, 'Close').click()
+  await saved(page)
+  await expect(clip(page)).toHaveAccessibleName(/48000 to 168000 frames/)
+  expect(errors).toEqual([])
+})
+
+test('closing a tools request before the background print completes cancels the pending navigation', async ({
+  page,
+}) => {
+  const errors = await setup(page)
+  let release!: () => void,
+    blocked = false
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/stretch-groups-*.js', async (route) => {
+    blocked = true
+    await hold
+    await route.continue()
+  })
+  try {
+    await edge(page, false, 0.25, true)
+    await expect.poll(() => blocked).toBe(true)
+    await button(page, 'Studio tools').click()
+    const search = page.getByLabel('Find a tool', { exact: true })
+    await search.fill('Batch export')
+    await search.press('Enter')
+    await expect(page.getByRole('dialog', { name: 'Studio tools' })).toBeVisible()
+    await button(page, 'Close').click()
+  } finally {
+    release()
+  }
+  await saved(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(clip(page)).toHaveAccessibleName(/48000 to 168000 frames/)
   expect(errors).toEqual([])
 })

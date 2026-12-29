@@ -12,6 +12,7 @@ export function Section({ u }: Props) {
     [automation, setAuto] = useState(true),
     [markers, setMarkers] = useState(true),
     [tempo, setTempo] = useState(false)
+  const [harmony, setHarmony] = useState(false)
   const [picture, setPicture] = useState(!!u.song.picture?.length),
     [signatures, setSignatures] = useState(false)
   const initial =
@@ -91,6 +92,7 @@ export function Section({ u }: Props) {
             automation,
             tempo,
             signatures,
+            harmony,
             picture,
             linked,
             duplicate: action === 'duplicate',
@@ -264,6 +266,12 @@ export function Section({ u }: Props) {
                 />{' '}
                 Global key and meter changes
               </label>
+              {!!u.song.chords?.length && (
+                <label>
+                  <input type="checkbox" checked={harmony} onChange={(e) => setHarmony(e.target.checked)} />{' '}
+                  Global chord changes
+                </label>
+              )}
               {!!u.song.picture?.length && (
                 <label>
                   <input type="checkbox" checked={picture} onChange={(e) => setPicture(e.target.checked)} />{' '}
@@ -290,7 +298,7 @@ export function Section({ u }: Props) {
           ) : (
             <p>
               Clips and automation move together. The tempo map stays in place. An all-track edit also shifts
-              markers, picture and the loop.
+              markers, chords, picture and the loop.
             </p>
           )}
         </div>
@@ -304,6 +312,15 @@ export function Section({ u }: Props) {
         </p>
       )}
       <div className="actions">
+        <Btn
+          title="Alternate arrangements"
+          onClick={() => {
+            u.range = { ...range }
+            u.open('arrangements')
+          }}
+        >
+          Alternate arrangements
+        </Btn>
         <Btn title="Cancel" onClick={() => u.open()}>
           Cancel
         </Btn>

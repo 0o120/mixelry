@@ -56,7 +56,7 @@ const lengths = [
 ] as const
 
 export function ScorePanel({ u }: Props) {
-  const clip = u.clip
+  const clip = u.sourceClip
   if (clip?.kind !== 'midi' || !u.track)
     return (
       <div className="padded">
@@ -475,7 +475,13 @@ function Part({ u, clip, track }: Props & { clip: MidiClip; track: Track }) {
       ref.current ?? undefined,
     )
   }
-  const actions: Actions = { selected: chosen, focus: leadNote?.id ?? score.ordered[0]?.id, choose, start }
+  const actions: Actions = {
+    selected: chosen,
+    focus: leadNote?.id ?? score.ordered[0]?.id,
+    choose,
+    start,
+    technique: (id) => score.note(id)?.technique,
+  }
   const bars = Array.from({ length: to - from + 1 }, (_, i) => from + i)
   const tickForCursor = clamp(score.map.position(cursorTick).bar, score.first, score.last)
   return (
@@ -582,6 +588,9 @@ function Part({ u, clip, track }: Props & { clip: MidiClip; track: Track }) {
           }}
         >
           Tie
+        </Btn>
+        <Btn title="Articulations" active={!!leadNote?.technique} onClick={() => u.open('articulations')}>
+          Articulations
         </Btn>
         <span className="spacer" />
         <Btn title="Zoom score out" onClick={() => adjustZoom(1 / 1.2)}>
@@ -763,7 +772,7 @@ function Part({ u, clip, track }: Props & { clip: MidiClip; track: Track }) {
         )}
         <small role="status">
           {stretching
-            ? u.clip === clip
+            ? u.sourceClip === clip
               ? 'Score updates on release'
               : 'Stretch preview'
             : squeezed

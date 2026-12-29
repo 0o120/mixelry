@@ -1,0 +1,242 @@
+dialog.wide:has(.pp-app) {
+  width: min(840px, 95vw);
+}
+.pp-app,
+.pp-card,
+.pp-warning,
+.pp-list,
+.pp-issues,
+.pp-player {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.pp-app {
+  flex: none;
+}
+.pp-card,
+.pp-warning {
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.pp-card progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.pp-head,
+.pp-actions,
+.pp-search,
+.pp-footer,
+.pp-app label,
+.pp-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pp-head,
+.pp-search,
+.pp-actions,
+.pp-footer {
+  flex-wrap: wrap;
+}
+.pp-head {
+  justify-content: space-between;
+}
+.pp-head > strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.pp-head > span.mono,
+.pp-notice {
+  color: var(--accent);
+}
+.pp-footer {
+  justify-content: flex-end;
+}
+.pp-footer small {
+  margin-right: auto;
+}
+.pp-actions {
+  gap: 6px;
+  max-width: 100%;
+}
+.pp-actions select {
+  max-width: min(310px, 100%);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.pp-search input[type='search'] {
+  min-width: 100px;
+  flex: 1;
+}
+.pp-list {
+  max-height: min(33vh, 268px);
+  overflow: auto;
+  gap: 0;
+}
+.pp-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  border-top: 1px solid var(--edge);
+  padding: 7px 0;
+}
+.pp-item label > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.pp-item b {
+  font-weight: 570;
+}
+.pp-app input[type='checkbox'],
+.pp-swatch {
+  flex: none;
+}
+.pp-swatch {
+  width: 8px;
+  height: 8px;
+  margin: 4px;
+  border-radius: 50%;
+}
+.pp-device {
+  min-width: 0;
+  padding: 6px 8px;
+}
+.pp-device summary {
+  margin: 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+}
+.pp-device pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.5 'Inter',
+    sans-serif;
+  margin: 8px 0 0;
+  max-height: min(190px, 28vh);
+  overflow: auto;
+  color: var(--sub);
+}
+.pp-warning {
+  gap: 6px;
+  border-color: #725335;
+  background: #2e2824;
+}
+.pp-warning strong,
+.pp-alert,
+.pp-warning small {
+  color: #ffcca1;
+}
+.pp-issues {
+  gap: 4px;
+  overflow: auto;
+  max-height: 92px;
+}
+.pp-option {
+  font-size: 13px;
+}
+.pp-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.pp-stats span {
+  display: grid;
+  padding: 10px;
+  gap: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.pp-stats b {
+  font-weight: 560;
+  font-size: 14px;
+}
+.pp-player > div {
+  display: grid;
+  grid-template-columns: 106px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.pp-wave {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--black);
+  height: 42px;
+  cursor: crosshair;
+}
+.pp-wave canvas {
+  display: block;
+  width: 100% !important;
+}
+.pp-wave i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 1px;
+  background: white;
+}
+.pp-player input {
+  min-width: 0;
+  width: 100%;
+  accent-color: var(--accent);
+}
+.pp-notice svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+@media (max-width: 610px) {
+  .dialog-content:has(> .pp-app),
+  .dialog-footer:has(> .pp-footer) {
+    padding: 12px;
+  }
+  .pp-card,
+  .pp-warning {
+    padding: 9px;
+  }
+  .pp-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp-list {
+    max-height: 34vh;
+  }
+  .pp-app .pp-actions,
+  .pp-footer {
+    width: 100%;
+    gap: 5px;
+  }
+  .pp-app .btn,
+  .pp-footer .btn {
+    flex: 1 0 auto;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .pp-app .pp-actions .btn.icon {
+    flex: none;
+  }
+  .pp-actions select {
+    max-width: calc(100% - 42px);
+    flex: 1 1 144px;
+  }
+  .pp-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pp-stats span {
+    padding: 8px;
+  }
+  .pp-player > div {
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 8px;
+  }
+}

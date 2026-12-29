@@ -179,10 +179,10 @@ function origin(pairs: Match[]) {
   return { first, accent }
 }
 
-function subordinate(hits: Match[]) {
+function subordinate(hits: Match[], meters = [2, 3]) {
   if (hits.length < 12) return 0
   let amount = 0
-  for (const meter of [2, 3]) {
+  for (const meter of meters) {
     const slots = Array.from({ length: meter }, () => [] as number[])
     for (const hit of hits) slots[((hit.index % meter) + meter) % meter].push(hit.event.strength)
     if (slots.some((values) => values.length < 4)) continue
@@ -197,7 +197,15 @@ function subordinate(hits: Match[]) {
   return amount
 }
 
-function measure(events: Onset[], period: number, rate: number, mass: number): Candidate | undefined {
+/** Fit one proposed period to the observed attack times. A spectral
+ * hypothesis may be supported even when most attacks are subdivisions. */
+export function measure(
+  events: Onset[],
+  period: number,
+  rate: number,
+  mass: number,
+  spectral = false,
+): Candidate | undefined {
   let phase = phaseFor(events, period)
   for (const tolerance of [0.15, 0.105]) {
     const pairs = nearest(events, phase, period, tolerance)
@@ -207,9 +215,23 @@ function measure(events: Onset[], period: number, rate: number, mass: number): C
     phase = fit.phase
     period = fit.period
   }
-  const hits = nearest(events, phase, period, 0.105)
+  let hits = nearest(events, phase, period, 0.105)
   if (hits.length < 3) return
   const { first, accent } = origin(hits)
+  // Refine a stable cluster without letting one late first hit or an
+  // occasional syncopation move the whole grid. Keep the original support
+  // test below for uncorroborated event-only candidates.
+  if (hits.length >= 12) {
+    const close = nearest(events, phase, period, 0.055)
+    if (close.length >= hits.length * 0.8) {
+      const fit = regression(close)
+      if (Math.abs(fit.period / period - 1) < 0.01) {
+        phase = fit.phase
+        period = fit.period
+        if (spectral) hits = close
+      }
+    }
+  }
   const density = hits.length / (hits[hits.length - 1].index - hits[0].index + 1)
   let amount = 0,
     residual = 0
@@ -232,13 +254,15 @@ function measure(events: Onset[], period: number, rate: number, mass: number): C
   const score = limit(
     ((0.55 * hierarchy + 0.45 * density) * alignment * support + 0.06 * accent) * metrical * hierarchyWeight,
   )
-  if (!(bpm >= 20 && bpm <= 400 && coverage >= 0.18 && density >= 0.28 && score > 0.26)) return
+  if (!(bpm >= 20 && bpm <= 400)) return
+  if (!spectral && !(coverage >= 0.18 && density >= 0.28 && score > 0.26)) return
   return {
     bpm,
     beat: period,
     score,
-    phase: first.event.frame,
+    phase: Math.max(0, Math.round(phase + first.index * period)),
     accent,
+    alternation: subordinate(hits, [2]),
     matches: hits.length,
     rmsFrames: rms,
     firstBpm: bpm,
@@ -300,7 +324,9 @@ function ramp(events: Onset[], rate: number, mass: number): Candidate | undefine
           grid.push(Math.round(prev.event.frame + (j * (hit.event.frame - prev.event.frame)) / steps))
         }
       }
-      const score = limit((0.55 * coverage + 0.45 * density) * Math.sqrt(coherence) + 0.06 * accent)
+      const score =
+        limit((0.55 * coverage + 0.45 * density) * Math.sqrt(coherence) + 0.06 * accent) *
+        (1 - 0.24 * subordinate(hits))
       const tempo = (length: number) => Math.round((6000 * rate) / length) / 100
       if (!best || score > best.score)
         best = {
@@ -320,12 +346,14 @@ function ramp(events: Onset[], rate: number, mass: number): Candidate | undefine
   return best
 }
 
-export function tempoCandidates(input: Onset[], rate = RATE): Candidate[] {
-  if (input.length < 4 || !Number.isFinite(rate) || rate <= 0) return []
+/** Collect hypotheses before the publication gate. A hypothesis is not
+ * a detection until validated by the event or multi-band path. */
+export function pulseEvidence(input: Onset[], rate = RATE) {
+  if (input.length < 4 || !Number.isFinite(rate) || rate <= 0) return
   const events = input
     .filter((e) => Number.isFinite(e.strength) && e.strength > 0 && Number.isFinite(e.frame))
     .sort((a, b) => a.frame - b.frame)
-  if (events.length < 4) return []
+  if (events.length < 4) return
   const mass = events.reduce((sum, e) => sum + e.strength, 0)
   const votes = new Map<number, number>()
   for (let i = 0; i < events.length; i++) {
@@ -346,6 +374,24 @@ export function tempoCandidates(input: Onset[], rate = RATE): Candidate[] {
   const candidates: Candidate[] = []
   const drift = ramp(events, rate, mass)
   if (drift) candidates.push(drift)
+  // A quiet division between successive accents can make a real
+  // accelerando look twice as fast. Track the accents independently
+  // and still require a coherent ramp over a material share of attacks.
+  if (events.length >= 18) {
+    const levels = events.map((e) => e.strength).sort((a, b) => a - b)
+    const floor = levels[Math.floor(0.95 * levels.length)] * 0.63
+    const strong = events.filter((e) => e.strength >= floor)
+    if (strong.length >= Math.max(9, 0.2 * events.length) && strong.length <= 0.8 * events.length) {
+      const weight = strong.reduce((s, e) => s + e.strength, 0)
+      if (weight / strong.length > (1.45 * (mass - weight)) / (events.length - strong.length)) {
+        const follow = ramp(strong, rate, weight)
+        if (follow && follow.matches >= strong.length * 0.6) {
+          follow.score *= 0.96
+          candidates.push(follow)
+        }
+      }
+    }
+  }
   const top = [...votes].sort((a, b) => b[1] - a[1]).slice(0, 42)
   const peak = top[0]?.[1] || 1
   for (const [bucket, votes] of top) {
@@ -355,15 +401,24 @@ export function tempoCandidates(input: Onset[], rate = RATE): Candidate[] {
     candidates.push(c)
   }
   candidates.sort((a, b) => b.score - a.score)
+  return { candidates, events, mass, peak, votes }
+}
+
+export function supported(c: Candidate, events: number) {
+  return (
+    c.score >= 0.64 &&
+    c.matches >= Math.min(9, Math.ceil(events * 0.72)) &&
+    (c.matches >= 8 || c.rmsFrames < c.beat * (c.matches <= 5 ? 0.0175 : 0.03))
+  )
+}
+export function tempoCandidates(input: Onset[], rate = RATE): Candidate[] {
+  const evidence = pulseEvidence(input, rate)
+  if (!evidence) return []
+  const { candidates, events, mass, peak, votes } = evidence
   // Testing many periods can fit four random hits inside a much longer
   // series. Require broad support before publishing any tempo. Isolated
   // clicks still remain available for navigation and manual grid editing.
-  const main = candidates.find(
-    (c) =>
-      c.score >= 0.64 &&
-      c.matches >= Math.min(9, Math.ceil(events.length * 0.72)) &&
-      (c.matches >= 8 || c.rmsFrames < c.beat * (c.matches <= 5 ? 0.0175 : 0.03)),
-  )
+  const main = candidates.find((c) => supported(c, events.length))
   if (!main) return []
   const selected = [main]
   const add = (point: Candidate | undefined) => {

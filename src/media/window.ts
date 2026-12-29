@@ -58,6 +58,7 @@ export function printSong(song: Song, options: ExportOptions): Song {
     ...song,
     loopEnabled: false,
     cue: undefined,
+    cueB: undefined,
     references: undefined,
     vcas: song.vcas?.map((group) => ({
       ...group,
@@ -71,6 +72,23 @@ export function printSong(song: Song, options: ExportOptions): Song {
     tracks: song.tracks.map((track) => configure(track)),
     master: configure(song.master, true),
   }
+}
+
+/** A selection and its delivery fingerprint must agree on how far back
+ * the engine may read. Unknown note generators and clip modulation take
+ * the full dependency path. Stateful audio can retain the entire past. */
+export function pcmScope(plan: Song) {
+  let memory = !!plan.vcas?.length
+  for (const t of [...plan.tracks, plan.master]) {
+    if (
+      t.instrument ||
+      t.midiInput ||
+      t.clips.some((c) => c.kind !== 'audio' || c.automation?.some((l) => l.mod))
+    )
+      return 'all'
+    if (t.macros?.length || t.effects.some((f) => f.enabled) || t.automation.some((l) => l.mod)) memory = true
+  }
+  return memory ? 'history' : 'window'
 }
 
 /** Returns extra host samples beyond a requested end. A later picture or

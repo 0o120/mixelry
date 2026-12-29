@@ -294,6 +294,7 @@ export type PcmSpec = {
   album?: string
   trackNumber?: number
   cues?: WaveCue[]
+  sampleLoop?: { start: number; end: number }
   /** Sample count from midnight at output rate. Presence enables BWF. */
   timeReference?: number
   broadcast?: BroadcastFields
@@ -315,6 +316,17 @@ export function waveHeader(spec: PcmSpec) {
   const infoBytes = fields.reduce((sum, field) => sum + field.length, 0)
   const broadcast = timeReference !== undefined
   const points = waveCueData(spec.cues)
+  const loop = spec.sampleLoop
+  if (
+    loop &&
+    (!Number.isSafeInteger(loop.start) ||
+      loop.start < 0 ||
+      !Number.isSafeInteger(loop.end) ||
+      loop.end <= loop.start ||
+      loop.end > frames ||
+      loop.end > 2 ** 32)
+  )
+    throw Error('Invalid WAVE loop bounds.')
   const extensible = channels > 2 || spec.channelMask !== undefined
   const mask = spec.channelMask ?? 0
   if (
@@ -327,6 +339,7 @@ export function waveHeader(spec: PcmSpec) {
   const base =
     44 +
     points.length +
+    (loop ? 68 : 0) +
     (extensible ? 24 : 0) +
     (broadcast ? 610 : 0) +
     (infoBytes ? 12 + infoBytes : 0) +
@@ -397,6 +410,19 @@ export function waveHeader(spec: PcmSpec) {
   }
   data.set(points, p)
   p += points.length
+  if (loop) {
+    // One forward, infinite RIFF sample loop. In contrast to our half-open
+    // timeline, smpl stores the index of the last sample actually played.
+    putAscii(data, p, 'smpl')
+    view.setUint32(p + 4, 60, true)
+    view.setUint32(p + 16, Math.round(1e9 / rate), true)
+    view.setUint32(p + 20, 60, true)
+    view.setUint32(p + 36, 1, true)
+    view.setUint32(p + 44, 1, true)
+    view.setUint32(p + 52, loop.start, true)
+    view.setUint32(p + 56, loop.end - 1, true)
+    p += 68
+  }
   putAscii(data, p, 'data')
   view.setUint32(p + 4, rf64 ? 0xffffffff : size, true)
   return data

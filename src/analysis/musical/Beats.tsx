@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Scissors } from 'lucide-react'
 import { clamp, clock, findClip, retime, sliceClip } from '../../domain'
-import type { AudioClip } from '../../model'
+import { RATE, type AudioClip } from '../../model'
 import { processStretch } from '../../clip'
 import { TapTempo } from '../../timing'
+import { TransientEditor } from '../../ui/TransientEditor'
+import { SaveAudioGroove } from '../../groove/SaveAudio'
 import { Btn, canvasContext, drag, Field, Num, useSize, type Props } from '../../ui/common'
 import { analyze } from '../jobs'
 import { region } from '../render'
@@ -136,8 +138,13 @@ function BeatStrip({ u, c, data, grid, current, focus, move }: BeatView) {
 }
 
 function BeatEditor({ u, c }: Selected) {
+  const [groupTiming, setGroupTiming] = useState(u.drumRequest)
+  useLayoutEffect(() => {
+    u.drumRequest = false
+  }, [u])
   const tap = useRef(new TapTempo())
   const [data, setData] = useState<Rhythm>()
+  const [candidate, setCandidate] = useState<Candidate>()
   const [tempo, setTempo] = useState(120),
     [first, setFirst] = useState(0)
   const [midi, setMidi] = useState(''),
@@ -157,6 +164,13 @@ function BeatEditor({ u, c }: Selected) {
   const tooWide = (u.project.assets[c.assetId]?.channels ?? 0) > 8
   function reset(result: Rhythm, bpm: number, phase: number, from?: Candidate) {
     const first = clamp(Math.round(phase), result.start, result.stop - 1)
+    // Keep the strip, Snap beats, slicing and groove capture on the same
+    // source as the selected alternative, including across stereo sides.
+    const side = from?.channel
+    if (side !== undefined && side !== result.channel && result.channelOnsets?.[side])
+      setData({ ...result, channel: side, onsets: result.channelOnsets[side] })
+    else setData(result)
+    setCandidate(from)
     setTempo(bpm)
     setFirst(first)
     setBeat(0)
@@ -173,7 +187,6 @@ function BeatEditor({ u, c }: Selected) {
         job,
       )
       job.signal?.throwIfAborted()
-      setData(result)
       tap.current = new TapTempo()
       const candidate = result.tempos[0]
       const base = clamp(u.map.bpmAt(u.map.frameToTick(c.start)), 20, 400)
@@ -273,29 +286,63 @@ function BeatEditor({ u, c }: Selected) {
       ].sort((a, b) => a.tick - b.tick)
     })
   }
-  const candidate = data?.tempos.find((t) => t.bpm === tempo)
+  const choices = data?.tempos.length ? data.tempos : (data?.suggestions ?? [])
+  const main = data?.tempos[0]
+  const tempoLabel = (point: Candidate) => {
+    const level = main && point !== main ? (point.bpm < main.bpm ? '½× ' : '2× ') : ''
+    return level + point.bpm + ' BPM' + (point.tentative ? ' · Try' : '')
+  }
+  if (groupTiming) return <TransientEditor u={u} c={c} close={() => setGroupTiming(false)} />
   return (
     <div className="beat-tool padded musical">
       <div className="flex wrap">
         <Btn title="Detect beats" className="primary" onClick={scan}>
           Detect beats
         </Btn>
+        <Btn title="Grouped drum timing" onClick={() => setGroupTiming(true)}>
+          <Scissors /> Drum timing
+        </Btn>
         <AnalysisRange
+          compareStereo
           u={u}
           c={c}
           selection={selection}
-          setSelection={setSelection}
+          setSelection={(v) => {
+            setSelection(v)
+            setData(undefined)
+          }}
           channel={channel}
-          setChannel={setChannel}
+          setChannel={(v) => {
+            setChannel(v)
+            setData(undefined)
+          }}
         />
         <label>
           Sensitivity{' '}
-          <Num label="Transient sensitivity" min={0} max={100} value={sensitivity} onSet={setSensitivity} />%
+          <Num
+            label="Transient sensitivity"
+            min={0}
+            max={100}
+            value={sensitivity}
+            onSet={(v) => {
+              setSensitivity(v)
+              setData(undefined)
+            }}
+          />
+          %
         </label>
-        {!data && <p>Analyze up to 120 seconds. Review the proposed timing before applying it.</p>}
+        {!data && (
+          <small>
+            {selection && u.range ? 'Analyze the selected time.' : 'Analyze the full clip.'} Review the grid
+            before applying it.
+          </small>
+        )}
         {data && (
           <>
-            <strong>{data.onsets.length} onsets</strong>
+            <strong>
+              {data.onsets.length} onsets{data.channels?.length === 2 ? ' · Ch ' + (data.channel + 1) : ''}
+            </strong>
+            <small>{clock(data.stop - data.start)} analyzed</small>
             <span>
               Key · {data.key} ({data.keyScore.toFixed(2)})
             </span>
@@ -309,28 +356,56 @@ function BeatEditor({ u, c }: Selected) {
       </div>
       {data && (
         <>
-          <div className="flex wrap">
-            {data.tempos.map((point) => (
+          <div className="flex wrap beat-results">
+            <strong>{main ? 'Tempo' : choices.length ? 'Review' : 'Manual grid'}</strong>
+            {choices.map((point) => (
               <Btn
-                title={'Select ' + point.bpm + ' BPM · ' + point.score.toFixed(2) + ' confidence'}
-                active={tempo === point.bpm}
+                title={
+                  'Select ' +
+                  tempoLabel(point) +
+                  ' · ' +
+                  point.score.toFixed(2) +
+                  ' confidence' +
+                  (point.tentative ? ' · review by ear' : '')
+                }
+                active={candidate === point}
+                className={point.tentative ? 'beat-review' : ''}
                 key={point.bpm}
                 onClick={() => reset(data, point.bpm, point.phase, point)}
               >
-                {point.bpm} BPM · {point.score.toFixed(2)}
+                {tempoLabel(point)}
               </Btn>
             ))}
-            {!data.tempos.length && (
-              <small>Insufficient rhythmic evidence. Showing the project tempo as a manual grid.</small>
+            {!candidate && (
+              <small role="status">
+                {main
+                  ? 'Manual timing. Select a tempo to restore the detected grid.'
+                  : data.varying
+                    ? 'Sections differ. Try a local tempo or select a shorter range.'
+                    : choices.length
+                      ? 'Low confidence. Try a tempo to preview its grid, or tap your own.'
+                      : 'No steady pulse found. Tap a tempo or set one below.'}
+              </small>
             )}
             {candidate && (
-              <small>
-                {candidate.matches} aligned · {Number((candidate.rmsFrames / 48).toFixed(2))} ms RMS
-                {candidate.grid && ' · drift ' + candidate.firstBpm + ' → ' + candidate.lastBpm + ' BPM'}
-                {candidate.accent > 0.08 ? ' · repeated accent' : ' · first aligned beat'}
+              <small role="status">
+                {candidate.tentative
+                  ? 'Check by ear'
+                  : candidate.grid
+                    ? 'Drift ' + candidate.firstBpm + ' → ' + candidate.lastBpm + ' BPM'
+                    : 'Steady'}
+                {' · ' + candidate.score.toFixed(2) + ' confidence'}
+                {!!candidate.sections &&
+                  (data.sections ?? 0) > 1 &&
+                  ' · ' + candidate.sections + '/' + data.sections + ' sections'}
+                {' · ' + candidate.matches} aligned · {Number((candidate.rmsFrames / 48).toFixed(2))} ms RMS
+                {candidate.accent > 0.08 && ' · repeated accent'}
               </small>
             )}
           </div>
+          {grid.length === 4096 && grid.at(-1)! + (60 * RATE) / tempo < data.stop && (
+            <small>Showing the first 4,096 beats. Select a shorter interval to edit later beats.</small>
+          )}
           <BeatStrip u={u} c={c} data={data} grid={grid} current={beat} focus={focus} move={move} />
           <div className="flex wrap musical-controls">
             <Btn
@@ -390,10 +465,13 @@ function BeatEditor({ u, c }: Selected) {
                 value={first}
                 min={data.start}
                 max={data.stop - 1}
-                onSet={(value) => reset(data, tempo, value)}
+                onSet={(value) => reset(data, tempo, value, candidate)}
               />
             </Field>
-            <Btn title="Use playhead as first beat" onClick={() => reset(data, tempo, u.cursor() - c.start)}>
+            <Btn
+              title="Use playhead as first beat"
+              onClick={() => reset(data, tempo, u.cursor() - c.start, candidate)}
+            >
               Use playhead
             </Btn>
             <Btn
@@ -412,6 +490,11 @@ function BeatEditor({ u, c }: Selected) {
               Mark beat grid
             </Btn>
           </div>
+          {candidate?.grid && (
+            <small>
+              Set project BPM uses a single tempo. Save beat snap points to follow the changing pulse.
+            </small>
+          )}
           <div className="flex wrap musical-controls">
             <Field label={'Beat of ' + grid.length}>
               <Num
@@ -473,6 +556,14 @@ function BeatEditor({ u, c }: Selected) {
             {tooWide &&
               ' For sources over eight channels, bounce the selected pair before elastic rendering.'}
           </small>
+          <div className="flex wrap musical-controls">
+            <SaveAudioGroove
+              u={u}
+              name={c.name}
+              measure={() => groovePattern(data.onsets, grid, tempo)}
+              disabled={!data.onsets.length}
+            />
+          </div>
           {!!editable.length && (
             <div className="flex wrap musical-controls">
               <select aria-label="Groove destination" value={midi} onChange={(e) => setMidi(e.target.value)}>

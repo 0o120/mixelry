@@ -12,6 +12,8 @@ import {
   Download,
   GitBranch,
   History,
+  ListRestart,
+  Wrench,
   Keyboard,
   Metronome,
   Mic,
@@ -208,6 +210,10 @@ export function Titlebar({ u }: Props) {
       <Btn title="Project menu" onClick={() => u.open('project')}>
         Project <ChevronDown />
       </Btn>
+      <Btn className="studio-tools" title="Studio tools" onClick={() => u.open('tools')}>
+        <Wrench />
+        <span>Tools</span>
+      </Btn>
       <i className="divider" />
       <TextBox
         label="Project name"
@@ -329,6 +335,20 @@ export function TransportBar({ u }: Props) {
           onClick={u.record}
         >
           <Circle fill="currentColor" />
+        </Btn>
+        <Btn
+          title="Keep last phrase"
+          className={'recent-phrase' + (u.midi.phrase.available ? ' phrase-ready' : '')}
+          aria-description={
+            u.midi.phrase.available
+              ? 'Recent MIDI available'
+              : u.midi.phrase.participating
+                ? 'Recent MIDI history is on in this tab'
+                : 'Recent MIDI history is off'
+          }
+          onClick={u.midi.phrase.open}
+        >
+          <ListRestart />
         </Btn>
       </div>
       <Btn title="Loop" command="loop" className="loop" active={u.song.loopEnabled} onClick={u.toggleLoop}>
@@ -486,6 +506,11 @@ export function Status({ u }: Props) {
           {u.cueDevice.pending ? 'Connecting cue…' : 'Separate cue on'}
         </button>
       )}
+      {u.cueDeviceB.attached && (
+        <button className="status-lit" onClick={() => u.open('cue')}>
+          {u.cueDeviceB.pending ? 'Connecting cue B…' : 'Separate cue B on'}
+        </button>
+      )}
       {u.transport.auditioningCue && (
         <button
           className="status-lit"
@@ -520,7 +545,26 @@ export function Status({ u }: Props) {
                   rack: 'rack',
                   spectral: 'spectral',
                   tuning: 'tuning',
+                  vocal: 'vocal tuning',
+                  backing: 'backing vocals',
+                  webclap: 'WebCLAP',
+                  vst3: 'VST3 lab',
                   versions: 'rendered version',
+                  phrase: 'MIDI phrase',
+                  separation: 'source separation',
+                  comp: 'take comp',
+                  transients: 'drum timing',
+                  groove: 'note chain',
+                  harmony: 'harmony',
+                  snapshots: 'mixer snapshot',
+                  'portable-print': 'portable print',
+                  arrangements: 'arrangement',
+                  release: 'album',
+                  adr: 'dialogue',
+                  conform: 'picture changes',
+                  show: 'setlist',
+                  spatial: 'spatial fold-down',
+                  articulations: 'articulation',
                 } as const
               )[u.pairOwner]
             : 'version'}{' '}
@@ -556,22 +600,38 @@ export function Status({ u }: Props) {
         <>
           <span className="spacer" />
           <span className="hint">
-            {u.selected.length
+            {u.editRange
               ? [
-                  u.selected.length + ' selected',
-                  hint('split', 'split'),
-                  u.selected.length > 1 ? 'Ctrl+Shift-drag edge to stretch all' : 'Ctrl-drag edge to stretch',
-                  hint('duplicate', 'duplicate'),
+                  u.editRange.tracks
+                    ? u.editRange.tracks.length +
+                      ' selected track' +
+                      (u.editRange.tracks.length === 1 ? '' : 's')
+                    : 'All visible, unlocked tracks',
+                  'Drag a title to move clips',
+                  hint('delete', 'leave a gap'),
+                  hint('copy', 'copy range'),
+                  'Esc to clear selection',
                 ]
                   .filter(Boolean)
                   .join(' · ')
-              : [
-                  hint('play', u.playing ? 'pause' : u.paused ? 'resume' : 'play'),
-                  hint('record', 'record'),
-                  'Wheel zoom · Shift + wheel scroll',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+              : u.selected.length
+                ? [
+                    u.selected.length + ' selected',
+                    hint('split', 'split'),
+                    u.selected.length > 1
+                      ? 'Ctrl+Shift-drag edge to stretch all'
+                      : 'Ctrl-drag edge to stretch',
+                    hint('duplicate', 'duplicate'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : [
+                    hint('play', u.playing ? 'pause' : u.paused ? 'resume' : 'play'),
+                    hint('record', 'record'),
+                    'Wheel zoom · Shift + wheel scroll',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
           </span>
         </>
       )}

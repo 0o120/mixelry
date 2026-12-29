@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Btn, Num, type Props } from './common'
+import type { CueBus } from '../engine/live'
 
-export function CueOutput({ u }: Props) {
-  const device = u.cueDevice
+export function CueOutput({ u, bus = 'a' }: Props & { bus?: CueBus }) {
+  const device = bus === 'a' ? u.cueDevice : u.cueDeviceB
+  const suffix = bus === 'a' ? '' : ' B'
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([])
   const [choice, choose] = useState(device.device)
   const [issue, warn] = useState('')
@@ -15,7 +17,7 @@ export function CueOutput({ u }: Props) {
     }
   }, [device])
   useEffect(() => {
-    if (!device.supported) return
+    if (!device.supported || !open) return
     let live = true
     const list = () => {
       if (live) void refresh()
@@ -26,7 +28,7 @@ export function CueOutput({ u }: Props) {
       live = false
       navigator.mediaDevices.removeEventListener?.('devicechange', list)
     }
-  }, [device, refresh])
+  }, [device, refresh, open])
   if (!device.supported)
     return (
       <small>
@@ -35,15 +37,18 @@ export function CueOutput({ u }: Props) {
     )
   return (
     <details open={open} onToggle={(e) => expand(e.currentTarget.open)} className="separate-output">
-      <summary>Separate cue output{device.active ? ' · active' : ''}</summary>
+      <summary>
+        Separate cue{suffix} output{device.active ? ' · active' : ''}
+      </summary>
       <div className="stack">
         <p>
           Use a different headphone output from the main mix. Check levels before starting. Browser audio
-          devices can have independent delays. Output selection applies to this session only.
+          devices can have independent delays. Output selection applies to this session only. A lost
+          destination is muted and disconnected. Verify that your device is distinct from the main speakers.
         </p>
         <div className="flex wrap">
           <select
-            aria-label="Separate output device"
+            aria-label={'Separate output device' + suffix}
             value={choice}
             disabled={device.attached}
             onChange={(e) => {
@@ -86,7 +91,7 @@ export function CueOutput({ u }: Props) {
           <label>
             Additional trim{' '}
             <Num
-              label="Separate cue trim"
+              label={'Separate cue' + suffix + ' trim'}
               value={device.trim}
               min={-60}
               max={0}
@@ -97,14 +102,16 @@ export function CueOutput({ u }: Props) {
           </label>
           {device.attached ? (
             <Btn
-              title={device.pending ? 'Cancel cue output' : 'Disconnect cue output'}
+              title={
+                device.pending ? 'Cancel cue' + suffix + ' output' : 'Disconnect cue' + suffix + ' output'
+              }
               onClick={device.disconnect}
             >
-              {device.pending ? 'Cancel cue output' : 'Disconnect cue output'}
+              {device.pending ? 'Cancel cue' + suffix + ' output' : 'Disconnect cue' + suffix + ' output'}
             </Btn>
           ) : (
             <Btn
-              title="Start separate cue"
+              title={'Start separate cue' + suffix}
               disabled={
                 !choice ||
                 u.playing ||
@@ -121,7 +128,7 @@ export function CueOutput({ u }: Props) {
                 }
               }}
             >
-              Start separate cue
+              Start separate cue{suffix}
             </Btn>
           )}
         </div>

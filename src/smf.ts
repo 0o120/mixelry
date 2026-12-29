@@ -608,7 +608,7 @@ export function noteEvents(c: MidiClip, quantize?: (tick: number) => number) {
 export function writeMidi(source: Song, kind: 0 | 1 = 1, division = source.smf?.division ?? PPQ) {
   writeCheck(kind === 0 || kind === 1, 'Choose type 0 or type 1.')
   writeCheck(validMidiDivision(division), 'Invalid MIDI time division.')
-  const s = expandMidiRoutes(source)
+  const s = expandMidiRoutes(source, 'plain')
   const conductor: FileEvent[] = [],
     map = new TempoMap(s.tempo)
   const step = framesPerTick(division)

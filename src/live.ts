@@ -3,7 +3,7 @@ import {
   boundary,
   assignPad,
   padMap,
-  captureLaunches,
+  launchable,
   liveAt,
   type LiveInterval,
   cellFrom,
@@ -19,6 +19,7 @@ import {
 import { findTrack } from './domain'
 import type { MidiTake, InputMessage } from './controller'
 import { preference, type Studio } from './studio'
+import { SceneLog } from './scene-log'
 
 type MidiSlot = { target: Destination; take: MidiTake; start: number; end?: number }
 export class Launcher {
@@ -27,6 +28,9 @@ export class Launcher {
   queued?: { frame: number; cues: Cue[] }
   capturing = false
   history: Cue[] = []
+  private resolution = new SceneLog()
+  pendingPrint = false
+  private logProject = ''
   setKey = ''
   sceneKey = ''
   chosenTrack = ''
@@ -36,6 +40,40 @@ export class Launcher {
   private intervals = new Map<string, LiveInterval[]>()
   playingCell(track: string, frame = this.u.cursor()) {
     return liveAt(this.intervals.get(track), frame)
+  }
+  override(trackId: string, sceneId?: string) {
+    const u = this.u
+    const now = u.transport.renderFrame(),
+      decision = this.playingCell(trackId, now)?.next
+    if (!decision || this.queued || !u.transport.playing)
+      return u.warn('Select an active follow boundary before overriding.')
+    if (decision.frame < now + RATE * 0.075)
+      return u.warn('This transition is already due. Launch manually on the next grid.')
+    if (decision.frame >= this.until)
+      return u.warn(
+        'The next follow is outside the current playback window. Try again closer to the transition.',
+      )
+    const set = u.song.liveSets?.find((v) => v.id === decision.set)
+    const target = set?.scenes.find((v) => v.id === sceneId)
+    if (sceneId && !target) return u.warn('Choose a scene still present in this set.')
+    const cues: Cue[] = []
+    for (const key of this.active.keys()) {
+      const pending = this.playingCell(key, now)?.next
+      if (
+        !pending ||
+        pending.frame !== decision.frame ||
+        pending.origin !== decision.origin ||
+        pending.set !== decision.set
+      )
+        continue
+      if (!launchable(u.song, key))
+        return u.warn('Keep the playing tracks visible and unlocked before overriding.')
+      const cell = target?.cells.find((v) => v.trackId === key)
+      if (sceneId && !cell)
+        return u.warn('The selected scene has an empty cell on ' + findTrack(u.song, key)!.name + '.')
+      cues.push({ trackId: key, frame: decision.frame, cell })
+    }
+    return this.launch(cues, decision.frame, true)
   }
   private timer = 0
   private token = 0
@@ -95,7 +133,7 @@ export class Launcher {
   }
   put(scene: Scene, trackId: string, clip: Clip, overdub = false) {
     const t = findTrack(this.u.song, trackId)
-    if (!t || t.locked) return
+    if (!t || !launchable(this.u.song, trackId)) return
     this.u.run(() => {
       const slot = cellFrom(t, clip)
       this.select(scene, trackId)
@@ -106,6 +144,12 @@ export class Launcher {
     })
   }
   plan(song: Song) {
+    if (this.logProject && this.logProject !== this.u.project.id) {
+      this.history = []
+      this.resolution = new SceneLog()
+      this.pendingPrint = this.capturing = false
+      this.logProject = ''
+    }
     if (!this.open) return song
     if (this.queued) {
       this.cancel(false)
@@ -116,13 +160,13 @@ export class Launcher {
       song.liveSets?.flatMap((s) => s.scenes.flatMap((sc) => sc.cells.map((c) => [c.id, c] as const))),
     )
     for (const [key, v] of this.active) {
-      if (!findTrack(song, key)) {
+      if (!launchable(song, key)) {
         this.active.delete(key)
         continue
       }
       if (v.cell) {
         const cell = seen.get(v.cell.id)
-        if (!cell) this.active.delete(key)
+        if (!cell || cell.trackId !== key) this.active.set(key, { frame: v.frame, trackId: key })
         else this.active.set(key, { ...v, cell })
       }
     }
@@ -130,6 +174,7 @@ export class Launcher {
   }
   private compile(s: Song, active: Map<string, Cue>, frame: number) {
     const result = renderOverrides(s, active, frame, this.u.project.assets)
+    if (this.capturing) this.resolution.confirm(frame, result.song, active)
     this.until = result.until
     this.intervals = result.intervals
     return result.song
@@ -144,6 +189,26 @@ export class Launcher {
       const frame = this.u.cursor()
       if (frame + RATE * 12 < this.until) return
       try {
+        // Begin the next window at a known scene entry. Never traverse
+        // a long performance again from its first launch. Preserve the
+        // unrounded musical origin as well as the original gate owner.
+        const cells = new Map(
+          this.u.song.liveSets?.flatMap((s) =>
+            s.scenes.flatMap((sc) => sc.cells.map((c) => [c.id, c] as const)),
+          ),
+        )
+        for (const [track, cue] of this.active) {
+          const row = this.playingCell(track, frame - RATE)
+          if (!row || row.first === undefined || row.first <= cue.frame) continue
+          const cell = cells.get(row.cellId)
+          this.active.set(track, {
+            ...cue,
+            frame: row.first,
+            tick: row.tick,
+            cell,
+            gateId: cue.gateId ?? cue.cell?.id,
+          })
+        }
         const plan = this.compile(this.u.song, this.active, frame)
         this.u.transport.update(plan, this.u.sources)
       } catch (e) {
@@ -164,10 +229,12 @@ export class Launcher {
     if (!this.u.transport.playing) await this.u.transport.play(this.u.position, { continuous: true })
     this.u.notify()
   }
-  launch = (cues: Cue[], reserved?: number): Promise<void> =>
+  launch = (cues: Cue[], reserved?: number, strict = false): Promise<void> =>
     this.u.run(async () => {
       const u = this.u
       if (!cues.length) return
+      if (cues.some((c) => c.cell && (!launchable(u.song, c.trackId) || c.cell.trackId !== c.trackId)))
+        throw Error('Choose available, visible and unlocked performance tracks.')
       if (u.stretches.busy) throw Error('Finish the stretch before launching a scene.')
       if (u.audition || (u.capture.busy && !u.capture.destination) || u.midi.recording)
         throw Error('Finish the current comparison or recording before launching.')
@@ -175,6 +242,11 @@ export class Launcher {
       // A second press while the graph is cold replaces its uncommitted
       // start intent. A release must be able to cancel that intent too.
       const running = !this.starting && u.transport.playing
+      if (
+        strict &&
+        (!running || reserved === undefined || reserved <= u.transport.renderFrame() + 0.05 * RATE)
+      )
+        throw Error('The follow boundary has passed.')
       const pending = !running ? u.pendingPlay : undefined
       if (!this.started && running) {
         this.start()
@@ -193,9 +265,10 @@ export class Launcher {
           ? this.queued.frame
           : target
       const current = this.queued?.frame === at ? this.queued.cues : []
+      const seed = current[0]?.seed ?? cues[0]?.seed ?? Math.floor(Math.random() * 4294967296)
       const merged = [
         ...current.filter((cue) => !cues.some((item) => item.trackId === cue.trackId)),
-        ...cues.map((c) => ({ ...c, frame: at })),
+        ...cues.map((c) => ({ ...c, frame: at, seed: c.seed ?? seed })),
       ]
       // Play requested the arrangement clock before this pad. Keep its
       // future grid boundary while the worklet starts. New hits and releases
@@ -246,7 +319,10 @@ export class Launcher {
         this.active = next
         this.until = result.until
         this.intervals = result.intervals
-        if (this.capturing) this.history.push(...merged)
+        if (this.capturing) {
+          this.history.push(...merged)
+          this.resolution.confirm(at, result.song, next)
+        }
         this.queued = undefined
         if (!this.active.size && !this.recording && !this.capturing) this.reset()
         u.notify()
@@ -296,7 +372,8 @@ export class Launcher {
     if (!cell) return
     this.gates.delete(key)
     if ([...this.gates.values()].some((c) => c.id === cell.id)) return
-    const was = this.active.get(cell.trackId)?.cell?.id === cell.id
+    const current = this.active.get(cell.trackId)
+    const was = (current?.gateId ?? current?.cell?.id) === cell.id
     const queued = this.queued
     const replacing = queued?.cues.find((c) => c.trackId === cell.trackId)
     if (queued && replacing) {
@@ -338,6 +415,10 @@ export class Launcher {
   }
   togglePrint() {
     if (!this.u.writable()) return
+    if (this.pendingPrint) {
+      this.writeResolved()
+      return
+    }
     if (this.capturing) this.print(this.u.cursor())
     else {
       if (this.active.size) {
@@ -345,25 +426,54 @@ export class Launcher {
         return
       }
       this.capturing = true
+      this.logProject = this.u.project.id
       this.history = []
+      this.resolution = new SceneLog()
     }
+    this.u.notify()
+  }
+  discardPending() {
+    if (!this.pendingPrint) return
+    this.pendingPrint = false
+    this.history = []
+    this.resolution = new SceneLog()
+    this.logProject = ''
+    this.u.alert('Discarded the in-memory launch capture. Saved arrangement edits are unchanged.')
     this.u.notify()
   }
   private print(end: number) {
     this.capturing = false
+    this.resolution.finish(end)
     if (!this.history.length) return
+    this.writeResolved()
+  }
+  private writeResolved() {
+    if (this.logProject !== this.u.project.id)
+      return this.u.warn('The original recording project is no longer open.')
     const history = this.history
     const before = this.u.project.head
     let ids: string[] = []
+    let complete = false
     this.u.edit('Capture performance', (s) => {
-      ids = captureLaunches(s, history, end, this.u.project.assets)
+      ids = this.resolution.write(s, this.u.project.assets)
+      complete = true
     })
-    if (this.u.project.head !== before) {
+    this.pendingPrint = !complete || (!!ids.length && this.u.project.head === before)
+    if (!this.pendingPrint) {
+      this.resolution = new SceneLog()
       this.history = []
+      this.logProject = ''
+    }
+    if (this.u.project.head !== before) {
       this.u.selected = ids
       this.u.trackId = history[0].trackId
       this.u.alert('Wrote ' + ids.length + ' editable clips to the arrangement.')
     }
+    if (this.pendingPrint)
+      this.u.warn(
+        'The capture is still in memory. Make every launched track visible and unlocked, then choose Retry capture before closing.',
+      )
+    this.u.notify()
   }
   stop(at: number) {
     this.learning = undefined
@@ -509,7 +619,7 @@ export class Launcher {
     }
     const { cell, scene } = binding
     if (!cell) void this.sceneLaunch(scene)
-    else if (!findTrack(u.song, cell.trackId)?.locked) {
+    else if (launchable(u.song, cell.trackId)) {
       if (cell.mode === 'gate') this.pressGate(key, cell)
       else void this.hit(cell)
     }

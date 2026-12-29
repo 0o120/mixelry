@@ -1,0 +1,147 @@
+dialog.wide:has(.arrange-app) {
+  width: min(1040px, 96vw);
+}
+.arrange-app,
+.arrange-group,
+.arrange-order,
+.arrange-part,
+.arrange-overview {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  align-content: start;
+}
+.arrange-app {
+  font-size: 13px;
+}
+.arrange-app small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sub);
+}
+.arrange-app p,
+.arrange-app h3 {
+  margin: 0;
+}
+.arrange-app h3 {
+  font-size: 12px;
+  color: #c4cbd6;
+  letter-spacing: 0.3px;
+}
+.arrange-top,
+.arrange-columns,
+.arrange-drawings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.arrange-drawings:empty {
+  display: none;
+}
+.arrange-overview {
+  gap: 5px;
+}
+.arrange-overview > div,
+.arrange-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.arrange-overview > div {
+  justify-content: space-between;
+}
+.arrange-overview canvas {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+}
+.arrange-overview:nth-child(2) b,
+.arrange-notice {
+  color: var(--accent);
+}
+.arrange-actions .btn {
+  gap: 5px;
+  white-space: nowrap;
+}
+.arrange-app .field input,
+.arrange-app .field select,
+.arrange-app select {
+  height: 31px;
+  min-width: 0;
+  width: 100%;
+}
+.arrange-actions > select {
+  flex: 1;
+}
+.arrange-app label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.arrange-app input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.arrange-group {
+  padding: 13px;
+  background: var(--panel);
+  border-radius: 7px;
+  border: 1px solid var(--edge);
+}
+.arrange-interval {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(48px, 0.58fr);
+  gap: 6px;
+}
+.arrange-interval small {
+  grid-column: 1/-1;
+  font-variant-numeric: tabular-nums;
+}
+.arrange-order,
+.arrange-checks {
+  max-height: min(320px, 42vh);
+  overflow: auto;
+}
+.arrange-part {
+  padding: 9px;
+  background: #292e36;
+  border-radius: 6px;
+}
+.arrange-part .btn.icon {
+  min-width: 26px;
+  height: 27px;
+  padding: 4px;
+}
+.arrange-error {
+  color: #ffc58b;
+}
+.arrange-checks {
+  display: grid;
+  gap: 6px;
+  padding-left: 10px;
+}
+@media (max-width: 740px) {
+  .arrange-top,
+  .arrange-columns,
+  .arrange-drawings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dialog-content:has(.arrange-app) {
+    padding: 12px;
+  }
+  .arrange-actions {
+    gap: 5px;
+  }
+  .arrange-actions .btn {
+    padding: 0 7px;
+  }
+  .arrange-group {
+    padding: 9px;
+  }
+}

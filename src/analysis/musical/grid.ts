@@ -7,7 +7,8 @@ import type { Candidate, Onset } from '../music'
 export function beatGrid(first: number, bpm: number, stop: number, suggestion?: Candidate): number[] {
   if (!Number.isFinite(bpm) || bpm < 20 || bpm > 400) throw new Error('Choose a tempo from 20 to 400 BPM.')
   if (!Number.isSafeInteger(first) || !Number.isSafeInteger(stop) || first < 0 || first >= stop) return []
-  const period = (RATE * 60) / bpm
+  // Display BPM to hundredths, but accumulate the fitted sample period.
+  const period = suggestion?.bpm === bpm && !suggestion.grid ? suggestion.beat : (RATE * 60) / bpm
   const result: number[] = []
   const detected = suggestion?.grid
   for (let i = 0; i < 4096; i++) {

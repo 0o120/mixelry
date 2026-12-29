@@ -39,6 +39,15 @@ export function gridLabel(grid: GridScale, map: TempoMap, meter: MeterMap, origi
   const unit = ((4 * PPQ) / meter.beatTicks(map.frameToTick(origin))) * grid.subdivisions
   return '1/' + unit
 }
+/** Allow the nearest painted pixel at song overview, a small target
+ * around ticks at editing zoom, and up to 5 ms at fine zoom. The caps
+ * limit movement in both screen space and time. Clip moves quantize fully. */
+export function caretFrame(raw: number, candidate: number, pps: number) {
+  const frame = Math.max(0, raw)
+  const distance = (Math.abs(frame - candidate) * pps) / RATE
+  const radius = Math.max(0.51, Math.min(2.5, pps * 0.009), Math.min(8, pps * 0.005))
+  return distance <= radius ? candidate : Math.round(frame)
+}
 export function gridBar(at: number, stride: number) {
   return Math.floor((at - 1) / stride) * stride + 1
 }

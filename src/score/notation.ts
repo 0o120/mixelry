@@ -30,7 +30,7 @@ export type Head = Spelling & { id: string; pitch: number; accidental?: number; 
 type Chord = { start: number; end: number; heads: Head[] }
 export type Symbol = Rhythm & Chord & { rest: boolean; centered?: boolean; from: boolean; to: boolean }
 export type Voice = { events: Symbol[]; number: number }
-export type Staff = { clef: Clef; top: number }
+export type Staff = { clef: Clef; top: number; annotationY?: number }
 export type KeyChange = Key & { previous: number }
 export type Measure = {
   number: number
@@ -310,6 +310,7 @@ export class Score {
     this.ordered = clip.notes.slice().sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
     const mins = clef.map(() => 0),
       maxes = clef.map(() => 40)
+    const marked = clef.map(() => false)
     const stop = this.map.tickAt(this.last + 1)
     for (let index = 0; index < this.ordered.length; index++) {
       const note = this.ordered[index]
@@ -332,6 +333,7 @@ export class Score {
           finish = Math.min(stop, this.map.tickAt(tail + 1), boundary + grid)
       }
       const staff = clef.length === 1 || note.pitch >= 60 ? 0 : 1
+      if (note.technique) marked[staff] = true
       const key = this.key(start)
       const detail = spell(note.pitch, key.fifths)
       const y = stepY(clef[staff], detail.step)
@@ -348,9 +350,11 @@ export class Score {
     const triplet = grid === 320 || grid === 160
     let y = polyphonic || triplet ? 68 : 51
     this.staves = clef.map((name, i) => {
+      const annotationY = marked[i] ? (i ? y - 15 : 31) : undefined
+      if (marked[i]) y += 28
       const top = y - mins[i]
       y = top + maxes[i] + (polyphonic ? (triplet ? 121 : 95) : triplet ? 84 : 61)
-      return { top, clef: name }
+      return { top, clef: name, ...(annotationY !== undefined ? { annotationY } : {}) }
     })
     this.height = y - 14
   }

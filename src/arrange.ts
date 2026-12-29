@@ -1,4 +1,5 @@
 import { loopParts } from './edge-loops'
+import { assembleDialogue } from './conform/dialogue'
 import { copyClips } from './alternates'
 import { current, isDraft } from 'immer'
 import {
@@ -14,7 +15,7 @@ import {
 import { clamp, findTrack, id, moveClip, sliceClip, splitAt, update } from './domain'
 import { TempoMap } from './engine/time'
 import { envelopeSlice, placeEnvelope, rippleEnvelope } from './envelope-edit'
-import { sectionMaps } from './section-map'
+import { rippleChords, sectionMaps } from './section-map'
 import { sliceStyle } from './media/video/items'
 import type { PictureClip } from './media/video/types'
 import { cutHole } from './takes'
@@ -41,7 +42,13 @@ export function normalize(c: AudioClip, peak: number, target = 0) {
   c.gainDb = clamp(target - 20 * Math.log10(peak), -120, 48)
 }
 
-function picturePart(item: PictureClip, a: number, b: number, at: number, fresh: boolean): PictureClip {
+export function picturePart(
+  item: PictureClip,
+  a: number,
+  b: number,
+  at: number,
+  fresh: boolean,
+): PictureClip {
   const from = a - item.start,
     to = b - item.start
   const copy = {
@@ -70,18 +77,25 @@ export function ripple(s: Song, range: Range, insert: boolean, assets: Project['
   const delta = (insert ? 1 : -1) * (end - start)
   const map = new TempoMap(s.tempo)
   const tracks = selectTracks(s, ids)
+  const shifted = s.adr && !ids ? new Map<string, string>() : undefined
   if (insert) {
     const selected = tracks.flatMap((t) => t.clips.map((c) => c.id))
-    if (selected.length) splitAt(s, selected, start, assets)
+    if (selected.length) splitAt(s, selected, start, assets, shifted)
   }
   for (const t of tracks) {
-    if (!insert) cutHole(t, range, s, assets)
+    if (!insert) cutHole(t, range, s, assets, shifted)
     for (const c of t.clips) if (c.start >= (insert ? start : end)) moveClip(c, c.start + delta, map)
     for (const l of t.automation)
       if (l.points.length)
         l.points = rippleEnvelope(isDraft(l.points) ? current(l.points) : l.points, range, insert)
   }
   if (!ids) {
+    if (s.adr)
+      s.adr = assembleDialogue(s.adr, [
+        { sheet: s.adr, start: 0, end: start, at: 0 },
+        { sheet: s.adr, start: insert ? start : end, end: Infinity, at: insert ? end : start, ids: shifted },
+      ])
+    if (s.chords?.length) s.chords = rippleChords(s.chords, range, insert, map)
     const moved = (v: number) => (v < start ? v : Math.max(start, v + delta))
     for (const group of s.vcas ?? [])
       for (const l of group.automation)
@@ -118,6 +132,7 @@ export type SectionOptions = {
   automation: boolean
   tempo: boolean
   signatures?: boolean
+  harmony?: boolean
   picture?: boolean
   tracks?: string[]
 }
@@ -142,17 +157,20 @@ export function placeSection(
   )
     throw Error('Choose a valid section and a different destination.')
   const tracks = selectTracks(s, options.tracks)
-  const { old, map, tempo, meters, keys } = sectionMaps(
+  const { old, map, tempo, meters, keys, chords } = sectionMaps(
     s,
     range,
     at,
     options.duplicate,
     options.tempo,
     !!options.signatures,
+    !!options.harmony,
   )
   const added: string[] = []
   const selected = new Set(tracks.map((t) => t.id))
   const takes = new Map<string, string>()
+  const movedClips = new Map<string, string>(),
+    survivors = new Map<string, string>()
   const moveLane = (l: Lane) => {
     if (options.automation && l.points.length) {
       // Slicing is read-only. Repeated visits through the live draft would
@@ -189,14 +207,28 @@ export function placeSection(
       }
       moveClip(sub, sub.start + delta, map)
       added.push(sub.id)
+      if (s.adr) movedClips.set(c.id, sub.id)
       copies.push(sub)
     }
-    if (!options.duplicate) cutHole(t, range, s, assets)
+    if (!options.duplicate) cutHole(t, range, s, assets, s.adr ? survivors : undefined)
     t.clips.push(...copies)
     for (const lane of t.automation) moveLane(lane)
   }
   if (!options.tracks) for (const v of s.vcas ?? []) for (const l of v.automation) moveLane(l)
   if (options.markers) {
+    if (!options.tracks && s.adr) {
+      const sheet = s.adr
+      const kept = options.duplicate
+        ? [{ sheet, start: 0, end: Infinity, at: 0 }]
+        : [
+            { sheet, start: 0, end: start, at: 0 },
+            { sheet, start: end, end: Infinity, at: end, ids: survivors },
+          ]
+      s.adr = assembleDialogue(sheet, [
+        ...kept,
+        { sheet, start, end, at, ids: movedClips, copy: options.duplicate },
+      ])
+    }
     const inside = s.markers.filter(
       (m) =>
         m.frame >= start &&
@@ -251,6 +283,7 @@ export function placeSection(
         for (const cell of scene.cells)
           for (const c of cell.clips) if (c.startTick !== undefined) moveClip(c, c.start, map)
   }
+  if (options.harmony && chords) s.chords = chords
   if (options.signatures) {
     s.meters = meters
     s.keys = keys

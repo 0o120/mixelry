@@ -1,0 +1,157 @@
+.patch-panel,
+.patch-controls,
+.patch-dependencies,
+.patch-name,
+.patch-macro {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.patch-panel,
+.patch-controls {
+  padding: 0;
+  border: none;
+  margin: 0;
+}
+.patch-panel small,
+.patch-panel p,
+.patch-panel label,
+.patch-row {
+  font-size: 12px;
+  line-height: 1.48;
+}
+.patch-panel p,
+.patch-panel small {
+  color: var(--sub);
+}
+.patch-panel p[role='status'] {
+  color: var(--accent);
+}
+.patch-panel p[role='alert'] {
+  color: #ffbd87;
+}
+.patch-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.patch-row .primary {
+  margin-left: auto;
+}
+.patch-row .field,
+.patch-row .patch-name,
+.patch-row select,
+.patch-row > input[type='text'],
+.patch-row progress,
+.patch-row h3 {
+  flex: 1;
+}
+.patch-row input,
+.patch-row select,
+.patch-panel .field input {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.patch-row .num {
+  width: 76px;
+}
+.patch-row .field input,
+.patch-row .field select {
+  width: 100%;
+  height: 32px;
+  flex: none;
+}
+.patch-row > select {
+  width: auto;
+  height: 32px;
+}
+.patch-row .btn.icon {
+  height: 28px;
+  width: 28px;
+  padding: 2px;
+}
+.patch-panel details {
+  margin: 0;
+  border-radius: 6px;
+}
+.patch-panel details > small {
+  display: block;
+  margin-top: 6px;
+}
+.patch-panel details .patch-row {
+  margin: 6px 0;
+}
+.patch-panel details select {
+  max-width: 100%;
+}
+.patch-panel label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.patch-panel label:not(.field) input {
+  width: auto;
+}
+.patch-board {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 8px;
+}
+.patch-macro,
+.patch-dependencies,
+.patch-item,
+.patch-empty {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #161b20;
+  padding: 11px;
+}
+.patch-macro strong,
+.patch-name strong {
+  color: var(--text);
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.patch-row .patch-name {
+  gap: 2px;
+  min-width: 120px;
+}
+.patch-macro .slider {
+  width: 100%;
+  min-width: 0;
+}
+.patch-macro input {
+  min-width: 0;
+}
+.patch-panel .patch-key {
+  touch-action: none;
+  min-width: 42px;
+}
+.patch-panel .patch-key:active {
+  background: var(--accent);
+  color: #121611;
+}
+.patch-empty {
+  text-align: center;
+  line-height: 2;
+}
+@media (max-width: 680px) {
+  .patch-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .patch-row .primary {
+    margin: 0;
+  }
+  .patch-row .field {
+    min-width: 94px;
+  }
+  .patch-row select {
+    flex-basis: 100px;
+  }
+}

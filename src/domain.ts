@@ -1,4 +1,5 @@
 import { linkedExtent, sliceStyle } from './media/video/items'
+import { removeSpatialTrack } from './spatial/model'
 import { visibleClip } from './folders'
 import { produce } from 'immer'
 import { sliceMidiWindow } from './midi-window'
@@ -100,7 +101,7 @@ export function commit(
   p: Project,
   song: Song,
   label: string,
-  version: Partial<Pick<Revision, 'branch' | 'snapshot' | 'note' | 'tags'>> = {},
+  version: Partial<Pick<Revision, 'branch' | 'snapshot' | 'note' | 'tags' | 'arrangement'>> = {},
   assets = p.assets,
 ): Project {
   const parent = head(p)
@@ -565,6 +566,8 @@ export function removeTrack(s: Song, trackId: string) {
       if (!marker.trackIds.length) delete marker.trackIds
     }
   if (s.cue) delete s.cue.tracks[trackId]
+  if (s.cueB) delete s.cueB.tracks[trackId]
+  removeSpatialTrack(s, trackId)
   for (const v of s.vcas ?? []) v.members = v.members.filter((key) => key !== trackId)
   for (const set of s.liveSets ?? [])
     for (const scene of set.scenes) scene.cells = scene.cells.filter((c) => c.trackId !== trackId)

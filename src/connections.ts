@@ -55,6 +55,9 @@ export function connections(s: Song) {
     for (const [id, keys] of pads) add(t.id, id, 'pad', 'Pad ' + keys.join(', '))
     const cue = s.cue?.tracks[t.id]
     if (cue) add(t.id, '/cue', 'cue', 'Monitor · ' + (cue.pre ? 'Pre' : 'Post') + ' · ' + cue.db + ' dB')
+    const second = s.cueB?.tracks[t.id]
+    if (second)
+      add(t.id, '/cueB', 'cue', 'Monitor B · ' + (second.pre ? 'Pre' : 'Post') + ' · ' + second.db + ' dB')
   }
   return wires
 }

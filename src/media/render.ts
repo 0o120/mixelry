@@ -1,6 +1,6 @@
 import type { Instrument, Job, Song, Sources } from '../model'
 import { BLOCK, Renderer } from '../engine/render'
-import { printSong, windowFor } from './window'
+import { pcmScope, printSong, windowFor } from './window'
 import { RENDER_SIZE } from './common'
 import { BlobOutput, encoding, Quantizer, startEncoder, type Encoder, type OutputWriter } from './encode'
 import { ProgramMeter } from './meter'
@@ -39,12 +39,7 @@ function measuredGain(report: ExportReport, options: ExportOptions) {
  * block origin for fractional source phase and sample-exact control ramps.
  * Any stateful, modulated or unknown processing takes the full path. */
 export function selectionPrerollStart(plan: Song, sample: number) {
-  if (sample < RENDER_SIZE || plan.vcas?.length) return 0
-  for (const t of [...plan.tracks, plan.master]) {
-    if (t.instrument || t.midiInput || t.macros?.length || t.effects.some((f) => f.enabled)) return 0
-    if (t.automation.some((l) => l.mod)) return 0
-    if (t.clips.some((c) => c.kind !== 'audio' || c.automation?.some((l) => l.mod))) return 0
-  }
+  if (sample < RENDER_SIZE || pcmScope(plan) !== 'window') return 0
   return sample - (sample % RENDER_SIZE)
 }
 
@@ -101,14 +96,16 @@ export async function renderTo(
   const quantizer = new Quantizer(spec)
   const pass = async (step: Job, gainDb: number, encoder?: Encoder, dynamic = false, safetyTrimDb = 0) => {
     const renderer = new Renderer(plan, sources, rate)
+    // Select the physical summing point on a fresh graph. A fast PCM seek
+    // advances its sample counter, after which re-routing is unsafe.
+    if (options.tap) renderer.tap(options.tap)
+    if (options.masterInput) renderer.isolateMasterInput(options.masterInput)
     const seekTo = options.continuousRange && spec.dither ? sequenceStart : start
     const first = selectionPrerollStart(plan, seekTo)
     if (first > 0) renderer.seekOutputSample(first)
     // Announce a selection cut before any lookahead processor is primed.
     renderer.releaseSources(release * renderer.step)
     if (options.cacheBytes !== undefined) renderer.cacheLimit(options.cacheBytes)
-    if (options.tap) renderer.tap(options.tap)
-    if (options.masterInput) renderer.isolateMasterInput(options.masterInput)
     const meter = new ProgramMeter(rate, spec.channels)
     const limiter = dynamic
       ? new PrintLimiter(rate, spec.channels, options.ceilingDb!, options.releaseMs)

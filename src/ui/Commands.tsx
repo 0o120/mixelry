@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Keyboard, Search } from 'lucide-react'
 import { bindings, commands, execute, keyName, setBinding, shortcut, type Action } from '../commands'
 import { remember } from '../studio'
+import { bindingIssue } from '../shortcuts'
 import { Btn, Dialog, type Props } from './common'
 
 export function ContextMenu({ u }: Props) {
@@ -151,19 +152,13 @@ export function CommandPanel({ u }: Props) {
               let key = keyName(e)
               if (!key) return
               if (key === 'Backspace') key = ''
-              const inUse = commands(u).find((o) => o.id !== cmd.id && shortcut(o) === key)
-              if (key && inUse) {
-                setError(key + ' already runs “' + inUse.title + '”. Clear that assignment first.')
+              const issue = bindingIssue(commands(u), cmd.id, key)
+              if (issue) {
+                setError(issue)
                 return
               }
-              if (
-                ['Tab', 'Shift+Tab', 'Enter', 'ContextMenu', 'Shift+F10', 'Ctrl+Y', 'Shift++'].includes(key)
-              ) {
-                setError('This key is reserved for navigation or another command.')
-                return
-              }
-              setBinding(cmd.id, key)
-              setError('')
+              const saved = setBinding(cmd.id, key)
+              setError(saved ? '' : 'Shortcut changed for this tab. Browser storage is unavailable.')
               setListening(undefined)
               u.notify()
             }}
@@ -174,25 +169,34 @@ export function CommandPanel({ u }: Props) {
         ))}
         {!options.length && <p>No commands match this search.</p>}
       </div>
-      {keymap ? (
-        <Btn
-          title="Restore default keys"
-          onClick={() => {
-            for (const k of Object.keys(bindings)) delete bindings[k]
-            remember('keymap', {})
-            setListening(undefined)
-            setError('')
-            u.notify()
-          }}
-        >
-          Restore default keys
+      <div className="flex" style={{ flexWrap: 'wrap' }}>
+        <Btn title="Browse tools" onClick={() => u.open('tools')}>
+          Tools
         </Btn>
-      ) : (
-        <Btn title="Shortcuts" onClick={() => u.open('shortcuts')}>
-          <Keyboard />
-          Edit keyboard shortcuts
+        <Btn title="Command sequences" onClick={() => u.open('sequences')}>
+          Command sequences
         </Btn>
-      )}
+        <span className="spacer" />
+        {keymap ? (
+          <Btn
+            title="Restore default keys"
+            onClick={() => {
+              for (const k of Object.keys(bindings)) delete bindings[k]
+              remember('keymap', {})
+              setListening(undefined)
+              setError('')
+              u.notify()
+            }}
+          >
+            Restore default keys
+          </Btn>
+        ) : (
+          <Btn title="Shortcuts" onClick={() => u.open('shortcuts')}>
+            <Keyboard />
+            Edit keyboard shortcuts
+          </Btn>
+        )}
+      </div>
     </Dialog>
   )
 }

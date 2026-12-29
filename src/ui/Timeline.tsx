@@ -2,6 +2,7 @@ import { replaceClip } from '../clip-replace'
 import { VISIBLE_GRID, gridLabel } from '../timeline-grid'
 import { beginClipDrag, focusVisibleClip } from './clip-pointer'
 import { edgeDrag } from './edgeDrag'
+import { beginTimePointer, timeMenu } from './time-pointer'
 
 import { TrackOrder } from './TrackOrder'
 import { wheelPixels } from './wheel'
@@ -9,6 +10,7 @@ import { inputLabel, type ChannelChoice } from '../inputs'
 import { DenseClips } from './DenseClips'
 import { InlineGain } from './InlineGain'
 import { TempoLane } from './TempoLane'
+import { ChordLane, CHORD_HEIGHT } from '../harmony/ChordLane'
 import { arrangeRows, visibleClip } from '../folders'
 import { FolderRow } from './FolderRow'
 import { additionalSteps } from '../snapping'
@@ -274,6 +276,7 @@ function stepClip(u: Studio, c: Clip, dir: number) {
   const next = entries[at + dir]
   if (!next) return false
   const { clip, track } = next
+  u.clearEditRange()
   u.select(track, clip.id)
   const span = (u.width * RATE) / u.pps
   if (clip.start < u.origin || clip.start >= u.origin + span) u.scroll(clip.start - span * 0.1)
@@ -300,6 +303,7 @@ function Block({ u, t, c, w, h }: { t: Track; c: Clip; w: number; h: number } & 
         type="button"
         className={
           'clip' +
+          (c.length * ppf < 8 ? ' tiny' : '') +
           (ghost ? ' loop-ghost' : '') +
           (active ? ' selected' : '') +
           (c.muted ? ' muted' : '') +
@@ -316,19 +320,20 @@ function Block({ u, t, c, w, h }: { t: Track; c: Clip; w: number; h: number } & 
           clock(c.start) +
           ' · ' +
           c.length +
-          ' frames · Ctrl-click to select · Ctrl-drag an edge to stretch · Ctrl+Shift for selected clips · Alt-drag to copy · Ctrl+Alt to slip · Shift to bypass snap'
+          ' frames · Click to place the playhead · Drag to select time · Drag the title to move · Ctrl-drag an edge to stretch'
         }
         onPointerDown={(e) => beginClipDrag(e, u, t, c, w)}
         aria-keyshortcuts="Shift+F10"
         onKeyDown={(e) => {
           if (
             menuKey(e, u, 'clip', () => {
+              u.clearEditRange()
               if (!active) u.select(t.id, c.id)
             })
           )
             return
           if (
-            active &&
+            (active || u.pointed === c.id) &&
             e.key === 'Tab' &&
             !e.altKey &&
             !e.ctrlKey &&
@@ -340,11 +345,13 @@ function Block({ u, t, c, w, h }: { t: Track; c: Clip; w: number; h: number } & 
           }
         }}
         onDoubleClick={() => {
+          u.clearEditRange()
           u.dock = c.kind === 'midi' ? 'piano' : 'edit'
           u.select(t.id, c.id)
         }}
         onClick={(e) => {
           if (!e.detail) {
+            u.clearEditRange()
             u.select(t.id, c.id)
             u.dock = c.kind === 'midi' ? 'piano' : 'edit'
             u.notify()
@@ -353,12 +360,20 @@ function Block({ u, t, c, w, h }: { t: Track; c: Clip; w: number; h: number } & 
         onContextMenu={(e) => {
           e.preventDefault()
           e.stopPropagation()
+          if (!(e.target as Element).closest('.clip-title') && timeMenu(u, e.clientX, e.clientY, t.id)) return
+          u.clearEditRange()
           if (!active) u.select(t.id, c.id)
           u.contextMenu = { kind: 'clip', x: e.clientX, y: e.clientY }
           u.notify()
         }}
       >
-        <span className="clip-title">
+        <span
+          className="clip-title"
+          title={
+            c.name +
+            ' · Click to select · Drag to move · Ctrl-click to add · Alt-drag to copy · Shift-drag for free placement'
+          }
+        >
           {c.kind === 'audio' && !u.sources[c.assetId] ? 'Missing · ' : ''}
           {c.muted ? 'Muted · ' : ''}
           {c.name}
@@ -524,8 +539,8 @@ function LaneContent({
     return clips.filter((c) => visibleClip(c) && c.start < end && c.start + c.length > u.origin)
   }, [t.clips, end, u.origin, u.edgePreview, u.stretches.visible])
   // A row of spaced, tiny cuts can exhaust the compositor even with
-  // fewer clips than a continuous overview. At this scale the whole
-  // body is a move handle. Keep individual controls for wider clips.
+  // fewer clips than a continuous overview. Keep the title strip and
+  // waveform interactions consistent when moving to a single canvas.
   const tinyCuts = visible.length >= 64 && visible.every((c) => (c.length * u.pps) / RATE < 8)
   if (tinyCuts || visible.length > Math.max(96, width / 6))
     return (
@@ -555,7 +570,6 @@ export function Timeline({ u }: Props) {
   const { ref, w, h } = useSize<HTMLDivElement>()
   const scroller = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState(0)
-  const [box, setBox] = useState<{ a: number; b: number; y1: number; y2: number }>()
   const head = w < 620 ? 154 : w < 930 ? 192 : 226
   const width = Math.max(20, w - head)
   const ppf = u.pps / RATE
@@ -564,9 +578,12 @@ export function Timeline({ u }: Props) {
     [u.arrangement.tracks, u.song.collapsedFolders, u.rowHeight],
   )
   const mapHeight = u.tempoLane ? 112 : 0
-  const rulerH = 44 + mapHeight
+  const chordH = u.song.chords?.length && u.chordLane ? CHORD_HEIGHT : 0
+  const rulerH = 44 + mapHeight + chordH
   const visibleEnd = u.origin + width / ppf
   const selection = useMemo(() => new Set(u.selected), [u.selected])
+  const scope = u.editRange?.tracks
+  const rowsInRange = useMemo(() => scope && new Set(scope), [scope])
   const guide = u.snapGuide === undefined ? undefined : (u.snapGuide - u.origin) * ppf
   const spacing = u.snapStep === VISIBLE_GRID ? gridLabel(u.grid, u.map, u.meter, u.origin) : undefined
   const gridText = spacing && 'Grid ' + spacing.replace(/ samples?$/, ' fr')
@@ -592,7 +609,7 @@ export function Timeline({ u }: Props) {
     if (selected.y < area.scrollTop) area.scrollTop = selected.y
     else if (selected.y + selected.row > area.scrollTop + area.clientHeight)
       area.scrollTop = Math.max(selected.y, selected.y + selected.row - area.clientHeight)
-  }, [u.trackId, u.dock, items.length, groups.length, u.tempoLane])
+  }, [u.trackId, u.dock, items.length, groups.length, u.tempoLane, chordH])
   useEffect(() => {
     const elem = ref.current!
     const modifier = (e: KeyboardEvent) =>
@@ -616,8 +633,7 @@ export function Timeline({ u }: Props) {
         dy = wheelPixels(e.deltaY, e.deltaMode)
       const local = e.clientX - elem.getBoundingClientRect().left - head
       const zoomModifier = e.ctrlKey || e.metaKey || e.altKey
-      // Track headers remain a vertical scroll surface. The ruler, clips
-      // and empty timeline use the exact frame beneath the pointer.
+      // The pointer chooses the scroll surface. Timeline zoom follows the playhead.
       if (!zoomModifier && !e.shiftKey && local < 0) return
       if (!zoomModifier && (e.shiftKey || Math.abs(dx) > Math.abs(dy))) {
         e.preventDefault()
@@ -625,7 +641,7 @@ export function Timeline({ u }: Props) {
         u.scroll(u.origin + (amount * RATE) / u.pps)
       } else if (dy !== 0) {
         e.preventDefault()
-        u.zoom(Math.exp(-clamp(dy, -240, 240) * (zoomModifier ? 0.004 : 0.0028)), clamp(local, 0, u.width))
+        u.zoom(Math.exp(-clamp(dy, -240, 240) * (zoomModifier ? 0.004 : 0.0028)))
       }
     }
     elem.addEventListener('wheel', wheel, { passive: false })
@@ -636,9 +652,9 @@ export function Timeline({ u }: Props) {
       window.removeEventListener('blur', reset)
     }
   }, [ref, head, u])
-  function select(e: PointerEvent, ruler = false) {
+  function selectRuler(e: PointerEvent<HTMLElement>) {
     if (e.button !== 0) return
-    if (ruler && (u.scrub.enabled || e.altKey) && !u.scrub.busy && u.scrub.available) {
+    if ((u.scrub.enabled || e.altKey) && !u.scrub.busy && u.scrub.available) {
       const position = (clientX: number) => clamp(Math.round(fAt(clientX)), 0, 1e12)
       if (!u.scrub.begin(position(e.clientX), e.timeStamp)) return
       edgeDrag(
@@ -654,66 +670,7 @@ export function Timeline({ u }: Props) {
       )
       return
     }
-    if (u.scrub.active) return
-    if (ruler && e.currentTarget instanceof HTMLElement) e.currentTarget.focus({ preventScroll: true })
-    const raw = fAt(e.clientX)
-    const pos = u.snapped(raw, e.ctrlKey || e.metaKey)
-    const saved = u.range
-    const near = saved ? Math.min(Math.abs(raw - saved.start), Math.abs(raw - saved.end)) * ppf : Infinity
-    const resize = ruler && !!saved && (e.shiftKey || ((e.ctrlKey || e.metaKey) && near <= 9))
-    const a =
-      resize && saved
-        ? Math.abs(raw - saved.start) <= Math.abs(raw - saved.end)
-          ? saved.end
-          : saved.start
-        : pos
-    const prevIds = u.selected
-    const top = ref.current!.getBoundingClientRect().top + rulerH
-    const y1 = e.clientY - top + scroll
-    let moved = false
-    edgeDrag(
-      e,
-      u,
-      (m) => {
-        if (!moved && Math.abs(m.clientX - e.clientX) < 2 && Math.abs(m.clientY - e.clientY) < 3) return
-        moved = true
-        const b = u.snapped(fAt(m.clientX), m.ctrlKey || m.metaKey)
-        const y2 = m.clientY - top + scroll
-        if (a !== b) u.range = { start: Math.min(a, b), end: Math.max(a, b) }
-        if (!ruler) {
-          setBox({ a, b, y1, y2 })
-          const ids = items
-            .filter((o) => o.y < Math.max(y1, y2) && o.y + o.row > Math.min(y1, y2))
-            .flatMap((o) =>
-              o.t.clips
-                .filter(
-                  (c) => visibleClip(c) && c.start < Math.max(a, b) && c.start + c.length > Math.min(a, b),
-                )
-                .map((c) => c.id),
-            )
-          u.selected = e.shiftKey ? Array.from(new Set([...prevIds, ...ids])) : ids
-        }
-        u.notify()
-      },
-      () => {
-        if (!moved) {
-          if (resize) u.range = a === pos ? undefined : { start: Math.min(pos, a), end: Math.max(pos, a) }
-          else {
-            u.range = undefined
-            if (!ruler && !e.shiftKey) u.selected = []
-            u.seek(a)
-          }
-        }
-        setBox(undefined)
-        u.notify()
-      },
-      () => {
-        u.range = saved
-        u.selected = prevIds
-        setBox(undefined)
-        u.notify()
-      },
-    )
+    beginTimePointer(e, u, true)
   }
   function drop(e: React.DragEvent) {
     e.preventDefault()
@@ -800,7 +757,7 @@ export function Timeline({ u }: Props) {
             active={u.snapStep !== 0}
             command="toggleSnap"
             onClick={u.toggleSnap}
-            aria-description="Turn on to snap to the visible grid. Shift-drag temporarily bypasses it."
+            aria-description="The playhead catches nearby grid lines. Ctrl-click to place freely. Shift-drag to move or trim freely."
           >
             <Magnet />
           </Btn>
@@ -866,7 +823,7 @@ export function Timeline({ u }: Props) {
           </button>
           <div
             className={'ruler' + (u.scrub.enabled && !u.scrub.busy && u.scrub.available ? ' scrub-mode' : '')}
-            title="Click to seek · drag a range · Shift-click to adjust its nearest edge · Alt-drag to hear dry audio"
+            title="Click to seek · Ctrl-click to place freely · Drag for time on all visible tracks · Shift-click to adjust an edge · Alt-drag to scrub"
             role="slider"
             tabIndex={0}
             aria-label="Timeline ruler"
@@ -886,7 +843,12 @@ export function Timeline({ u }: Props) {
                 else u.seekVisible(u.cursor() + dir * (e.shiftKey ? RATE : 1))
               }
             }}
-            onPointerDown={(e) => select(e, true)}
+            onPointerDown={selectRuler}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              u.contextMenu = { x: e.clientX, y: e.clientY, kind: 'timeline' }
+              u.notify()
+            }}
           >
             <Grid {...viewProps} h={44} ruler />
             {u.song.loopEnabled && (
@@ -914,19 +876,20 @@ export function Timeline({ u }: Props) {
           </div>
         </div>
         {mapHeight > 0 && <TempoLane u={u} width={width} head={head} height={mapHeight} />}
+        {chordH > 0 && <ChordLane u={u} head={head} width={width} />}
         <div className="lanes-bg" style={{ left: head, top: rulerH }}>
           <Grid {...viewProps} h={Math.max(1, h - rulerH)} />
         </div>
         <div
           ref={scroller}
           className="lanes"
+          tabIndex={-1}
           onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
           onPointerDown={(e) => {
             if ((e.target as Element).closest('.track-head,.clip,.empty-start,button,input')) return
             if (e.clientX - ref.current!.getBoundingClientRect().left < head) return
             const row = (e.target as HTMLElement).closest<HTMLElement>('[data-track]')?.dataset.track
-            if (row) u.trackId = row
-            select(e)
+            beginTimePointer(e, u, false, row)
           }}
           onContextMenu={(e) => {
             if ((e.target as Element).closest('.track-head,.clip')) return
@@ -978,6 +941,19 @@ export function Timeline({ u }: Props) {
                     }}
                   >
                     <LaneContent u={u} t={t} width={width} row={row} selection={selection} end={visibleEnd} />
+                    {u.range && rowsInRange?.has(t.id) && (
+                      <div
+                        className="range-highlight lane-selection"
+                        aria-hidden="true"
+                        style={{
+                          left: Math.max(0, xPos(u.range.start)),
+                          width: Math.max(
+                            0,
+                            Math.min(width, xPos(u.range.end)) - Math.max(0, xPos(u.range.start)),
+                          ),
+                        }}
+                      />
+                    )}
                     {u.capture.active && u.capture.armed.has(t.id) && (
                       <Recording u={u} track={t.id} w={width} h={row - 5} />
                     )}
@@ -996,19 +972,10 @@ export function Timeline({ u }: Props) {
           <div
             className="range-highlight"
             style={{
+              bottom: rowsInRange ? 'auto' : undefined,
+              height: rowsInRange ? 44 : undefined,
               left: head + Math.max(0, xPos(u.range.start)),
               width: Math.max(0, Math.min(width, xPos(u.range.end)) - Math.max(0, xPos(u.range.start))),
-            }}
-          />
-        )}
-        {box && (
-          <div
-            className="marquee"
-            style={{
-              left: head + xPos(Math.min(box.a, box.b)),
-              width: Math.abs(box.a - box.b) * ppf,
-              top: rulerH + Math.min(box.y1, box.y2) - scroll,
-              height: Math.abs(box.y1 - box.y2),
             }}
           />
         )}
@@ -1026,7 +993,7 @@ export function Timeline({ u }: Props) {
                 ? 'Loop'
                 : u.edgePreview.trim
                   ? 'Trim'
-                  : Number((u.edgePreview.ratio * 100).toFixed(2)) + '%'}
+                  : Number(((u.edgePreview.displayRatio ?? u.edgePreview.ratio) * 100).toFixed(2)) + '%'}
             </strong>
             <span>{clock(u.edgePreview.length)}</span>
             <span>

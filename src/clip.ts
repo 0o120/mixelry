@@ -7,19 +7,7 @@ import { soloPlan } from './print'
 import { normalize } from './arrange'
 import type { Studio } from './studio'
 
-export function retuneLength(c: AudioClip, length: number) {
-  if (length < 1 || !Number.isInteger(length)) throw Error('Choose a positive length in frames.')
-  const speed = (c.speed * c.length) / length
-  if (speed < 1 / 64 || speed > 64) throw Error('A single varispeed edit supports 1/64× to 64× speed.')
-  if (c.warp) for (const p of c.warp) p.frame *= length / c.length
-  c.speed = speed
-  rescaleClipAutomation(c, length)
-  c.length = length
-  c.fadeIn = Math.min(c.fadeIn, length)
-  c.fadeOut = Math.min(c.fadeOut, length)
-  delete c.lengthTicks
-  delete c.startTick
-}
+export { retuneLength } from './clip-time'
 export function setAnchor(c: AudioClip, asset: Asset, frame: number, source: number, index?: number) {
   if (c.reverse) throw Error('Set timing anchors before reversing.')
   const pins = c.warp ?? [
@@ -199,6 +187,7 @@ export async function processStretch(u: Studio, c: AudioClip, edit: StretchEdit,
       current.fadeRange = c.fadeRange
       rescaleClipAutomation(current, edit.length)
       delete current.stretchSource
+      delete current.linkedStretch
       current.assetId = file.asset.id
       current.offset = 0
       current.speed = 1

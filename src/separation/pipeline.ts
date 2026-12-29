@@ -2,7 +2,7 @@ import { kernelFor } from '../engine/sample'
 import { waveHeader } from '../media/pcm'
 import { readWindow } from '../media/stream'
 import type { Job, PCM } from '../model'
-import { HOP, MODEL_RATE, OVERLAP, sourceShape, WINDOWS, type Predictor } from './model'
+import { HOP, MODEL_RATE, OVERLAP, sourceShape, WINDOWS, type Predictor, type FourPredictor } from './model'
 import { SpectralBlock } from './spectrum'
 
 const STEP = WINDOWS - OVERLAP
@@ -61,65 +61,73 @@ export function* tiles(frames: number, rate: number) {
 }
 
 class Outputs {
-  private readonly vocals: Blob[] = []
-  private readonly accompaniment: Blob[] = []
+  private readonly pages: Blob[][]
   private voiceEnergy = 0
   private backgroundEnergy = 0
   private peak = 0
+  private monitorPeak = 0
   private cursor = 0
-
   constructor(
     private frames: number,
     private rate: number,
     private channels: number,
-  ) {}
+    four: boolean,
+  ) {
+    this.pages = Array.from({ length: four ? 4 : 2 }, () => [])
+  }
 
-  write(start: number, count: number, original: Float32Array[], offset: number, estimate: Float32Array[]) {
-    if (this.cursor !== start || start + count > this.frames)
-      throw new Error('Noncontiguous separation output.')
+  write(start: number, count: number, original: Float32Array[], offset: number, estimates: Float32Array[][]) {
+    if (this.cursor !== start || start + count > this.frames || estimates.length + 1 !== this.pages.length)
+      throw Error('Noncontiguous separation output.')
     for (let i = 0; i < count; i += OUTPUT_BLOCK) {
       const n = Math.min(OUTPUT_BLOCK, count - i)
-      const a = new DataView(new ArrayBuffer(n * this.channels * 4))
-      const b = new DataView(new ArrayBuffer(a.byteLength))
+      const views = this.pages.map(() => new DataView(new ArrayBuffer(n * this.channels * 4)))
       let byte = 0
       for (let frame = i; frame < i + n; frame++) {
         for (let channel = 0; channel < this.channels; channel++) {
           const mixed = original[channel][offset + frame]
-          const voice =
-            this.channels === 1
-              ? Math.fround((estimate[0][frame] + estimate[1][frame]) * 0.5)
-              : estimate[channel][frame]
-          const background = Math.fround(mixed - voice)
-          if (!Number.isFinite(voice) || !Number.isFinite(background))
-            throw new Error('Invalid separated audio.')
-          a.setFloat32(byte, voice, true)
-          b.setFloat32(byte, background, true)
+          let subtotal = 0
+          for (let role = 0; role < estimates.length; role++) {
+            const estimate = estimates[role]
+            const value =
+              this.channels === 1
+                ? Math.fround((estimate[0][frame] + estimate[1][frame]) * 0.5)
+                : estimate[channel][frame]
+            if (!Number.isFinite(value)) throw Error('Invalid separated audio.')
+            if (role === 0) {
+              this.voiceEnergy += value * value
+              const background = Math.fround(mixed - value)
+              this.backgroundEnergy += background * background
+            }
+            this.monitorPeak = Math.max(this.monitorPeak, Math.abs(value))
+            views[role].setFloat32(byte, value, true)
+            subtotal += value
+          }
+          const tail = Math.fround(mixed - subtotal)
+          if (!Number.isFinite(tail)) throw Error('Invalid separated audio.')
+          views[estimates.length].setFloat32(byte, tail, true)
           byte += 4
-          this.peak = Math.max(this.peak, Math.abs(mixed - (voice + background)))
-          this.voiceEnergy += voice * voice
-          this.backgroundEnergy += background * background
+          this.peak = Math.max(this.peak, Math.abs(mixed - (subtotal + tail)))
+          this.monitorPeak = Math.max(this.monitorPeak, Math.abs(mixed), Math.abs(tail))
         }
       }
-      this.vocals.push(new Blob([a.buffer]))
-      this.accompaniment.push(new Blob([b.buffer]))
+      for (let role = 0; role < views.length; role++) this.pages[role].push(new Blob([views[role].buffer]))
     }
     this.cursor += count
   }
 
   finish() {
-    if (this.cursor !== this.frames) throw new Error('Incomplete separated audio.')
+    if (this.cursor !== this.frames) throw Error('Incomplete separated audio.')
     const n = this.channels * this.frames
     const header = waveHeader({ rate: this.rate, channels: this.channels, bits: 32, frames: this.frames })
-    const combine = (parts: Blob[]) => new Blob([header, ...parts], { type: 'audio/wav' })
-    const vocals = combine(this.vocals),
-      accompaniment = combine(this.accompaniment)
-    if (vocals.size !== n * 4 + header.length || accompaniment.size !== vocals.size)
-      throw new Error('An output file was truncated.')
+    const blobs = this.pages.map((parts) => new Blob([header, ...parts], { type: 'audio/wav' }))
+    if (blobs.some((blob) => blob.size !== n * 4 + header.length))
+      throw Error('An output file was truncated.')
     return {
-      vocals,
-      accompaniment,
+      blobs,
       metrics: {
         reconstructionPeak: this.peak,
+        monitorPeak: this.monitorPeak,
         voiceRms: Math.sqrt(this.voiceEnergy / n),
         accompanimentRms: Math.sqrt(this.backgroundEnergy / n),
       },
@@ -139,14 +147,15 @@ function stitch(previous: Float32Array[], current: Float32Array[]) {
   }
 }
 
-/** Estimate the original, independent of arrangement fades, track FX and
- * routing. The two native-rate WAVs remain interchangeable with the source. */
-export async function separatePCM(source: PCM, predict: Predictor, job: Job = {}) {
+/** Independent native-rate files, with one shared overlap geometry for every stem. */
+async function processWindows(source: PCM, predict: Predictor | FourPredictor, job: Job, four: boolean) {
   const { channels, frames, rate } = sourceShape(source)
-  const output = new Outputs(frames, rate, channels)
-  const block = new SpectralBlock()
-  let previous: Float32Array[] | undefined,
-    windows = 0
+  if (four && frames * channels * 16 > 2 * 1024 ** 4)
+    throw Error('Choose a shorter input for four-part separation.')
+  const output = new Outputs(frames, rate, channels, four)
+  const block = new SpectralBlock(four)
+  let previous: Float32Array[][] | undefined
+  let windows = 0
   for (const tile of tiles(frames, rate)) {
     const { first, last, start, end, writeEnd, count, modelStart, modelLength } = tile
     job.signal?.throwIfAborted()
@@ -162,17 +171,39 @@ export async function separatePCM(source: PCM, predict: Predictor, job: Job = {}
     const prediction = await predict(magnitude)
     job.signal?.throwIfAborted()
     job.progress?.((start + (writeEnd - start) * 0.8) / frames)
-    const estimate = block.synthesize(prediction, count)
-    const native = estimate.map((channel) =>
-      convert(channel, modelStart, start, end - start, MODEL_RATE / rate),
+    const estimates =
+      'accompaniment' in prediction
+        ? [block.synthesize(prediction, count)]
+        : block.synthesizeFour(prediction, count)
+    const native = estimates.map((estimate) =>
+      estimate.map((channel) => convert(channel, modelStart, start, end - start, MODEL_RATE / rate)),
     )
-    if (previous) stitch(previous, native)
+    if (previous) for (let role = 0; role < native.length; role++) stitch(previous[role], native[role])
     const length = writeEnd - start
     output.write(start, length, original, start - first, native)
-    previous = writeEnd === end ? undefined : native.map((channel) => channel.slice(length))
+    previous =
+      writeEnd === end
+        ? undefined
+        : native.map((estimate) => estimate.map((channel) => channel.slice(length)))
     windows++
     job.progress?.(writeEnd / frames)
   }
   job.signal?.throwIfAborted()
   return { ...output.finish(), windows, rate, channels, frames }
+}
+
+export async function separatePCM(source: PCM, predict: Predictor, job: Job = {}) {
+  const {
+    blobs: [vocals, accompaniment],
+    ...result
+  } = await processWindows(source, predict, job, false)
+  return { vocals, accompaniment, ...result }
+}
+
+export async function separateFour(source: PCM, predict: FourPredictor, job: Job = {}) {
+  const {
+    blobs: [vocals, drums, bass, other],
+    ...result
+  } = await processWindows(source, predict, job, true)
+  return { vocals, drums, bass, other, ...result }
 }

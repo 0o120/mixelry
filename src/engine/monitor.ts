@@ -15,6 +15,11 @@ export class InputMonitor {
   reset() {
     this.width = this.remaining = this.priorL = this.priorR = this.lastL = this.lastR = 0
   }
+  /** Preserve the last sample for a bounded handoff between hearing the
+   * input directly and a delayed copy on the audition path. */
+  handoff() {
+    this.width = -1
+  }
   mix(input: Float32Array[] | undefined, left: Float32Array, right: Float32Array, enabled: boolean) {
     const width = enabled ? (input?.length ?? 0) : 0
     if (this.width !== width) {

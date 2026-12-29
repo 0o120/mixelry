@@ -1,4 +1,6 @@
-import type { Effect, Lane } from '../model'
+import type { Effect, Lane, Song } from '../model'
+import { VocalProcessor } from '../vocal/processor'
+import { VOCAL } from '../vocal/settings'
 import { runtimeState } from '../processor-state'
 import { bound, gain, flushTiny, saturate } from './math'
 import type { TempoMap } from './time'
@@ -374,12 +376,15 @@ export function prepareEffect(
   lanes: Lane[],
   tempo?: TempoMap,
   sources?: SourceMap,
+  chords?: Song['chords'],
 ): Processor | undefined {
   if (!effect.enabled || effect.wet === 0) return
   const restored = runtimeState(effect)
   if (!restored) return
   effect = restored
   switch (effect.type) {
+    case VOCAL:
+      return new VocalProcessor(effect, rate, lanes, tempo, chords)
     case tremolo.id: {
       const controls = new PluginControls(effect, rate, lanes, tempo)
       return tremolo.prepare({ id: effect.id, sampleRate: rate, wet: controls.wet, controls: controls.p })

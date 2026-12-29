@@ -25,10 +25,35 @@ export const PAIR = {
   },
 } as const
 export const MODEL_BYTES = PAIR.vocals.size + PAIR.accompaniment.size
-export type Role = keyof typeof PAIR
+export const FOUR_REVISION = '486643021f18a4d057d282fff1d11b89a30e9887'
+export const FOUR_MODEL = 'Spleeter 4stems · Best-Practice ' + FOUR_REVISION.slice(0, 7) + ' · FP32'
+const fourHub = 'https://huggingface.co/Best-Practice/spleeter-4stems-onnx/resolve/' + FOUR_REVISION + '/'
+export const FOUR_URLS = {
+  vocals: fourHub + 'vocals.onnx',
+  drums: fourHub + 'drums.onnx',
+  bass: fourHub + 'bass.onnx',
+  other: fourHub + 'other.onnx',
+} as const
+export const FOUR_DELIVERY = 'https://us.aws.cdn.hf.co/xet-bridge-us/6a59a17ec576ea285245c409/'
+export const FOUR = {
+  vocals: { size: 39361004, digest: '341bd47da8a0ea590178e9d342cbd6ac168cf05f0bf8ce6a62d1ef18f8358701' },
+  drums: { size: 39361003, digest: 'fe832ff1b9ea54b7d3fd8256fa464e21dbccb3cafa83d4f72d3ee2d5dc21f997' },
+  bass: { size: 39361002, digest: 'be84af108ec6a5b538d35fd5643799393c4c0bbfa21f2ea1308ca1364a076d81' },
+  other: { size: 39361003, digest: '9fa7fc4ecbe8d75f0b3c9fea65a0c8b7a32518a7c0ed55339036ad342fb8bedd' },
+} as const
+export const FOUR_BYTES = Object.values(FOUR).reduce((n, file) => n + file.size, 0)
+export type SetName = 'pair' | 'four'
+export type PairRole = keyof typeof PAIR
+export type FourRole = keyof typeof FOUR
+export type Role = PairRole | FourRole
+export const pairRoles: readonly PairRole[] = ['vocals', 'accompaniment']
+export const fourRoles: readonly FourRole[] = ['vocals', 'drums', 'bass', 'other']
+export function rolesFor(set: SetName) {
+  return set === 'four' ? fourRoles : pairRoles
+}
 export type ModelInput = Blob | ArrayBuffer
 export type Mode = 'webgpu' | 'wasm'
-export type Options = { gpu: boolean }
+export type Options = { gpu: boolean; set?: SetName }
 export type Report = {
   model: string
   provider: Mode
@@ -39,14 +64,18 @@ export type Report = {
   channels: number
   elapsedMs: number
   reconstructionPeak: number
+  /** Highest absolute native sample in the input or any result. */
+  monitorPeak: number
   voiceRms: number
   accompanimentRms: number
 }
-export type Result = { vocals: Blob; accompaniment: Blob; report: Report }
+export type Result = { report: Report } & (Record<PairRole, Blob> | Record<FourRole, Blob>)
 export type JobRequest = { version: 1; source: PCM; models: ModelInput[]; options: Options }
 export type Reply = { version: 1 } & ({ progress: number } | { result: Result } | { error: string })
 export type Predictions = { vocals: Float32Array; accompaniment: Float32Array }
 export type Predictor = (input: Float32Array) => Promise<Predictions>
+export type FourPredictions = Record<FourRole, Float32Array>
+export type FourPredictor = (input: Float32Array) => Promise<FourPredictions>
 
 export function sourceShape(source: PCM) {
   const rate = source.rate
@@ -73,4 +102,21 @@ export function selectModels<T extends ModelInput>(files: T[]) {
   if (files.length !== 2 || !vocals || !accompaniment)
     throw new Error('Choose both original FP32 files from the supported Spleeter 2stems release.')
   return { vocals, accompaniment }
+}
+
+/** Drums and other share a size. This is only a picker check. Verification
+ * and role assignment use the full digest of every file in the worker. */
+export function checkSelection(files: ModelInput[], set: SetName) {
+  if (set === 'pair') {
+    selectModels(files)
+    return
+  }
+  const sizes = files
+    .map((file) => (file instanceof ArrayBuffer ? file.byteLength : file.size))
+    .sort((a, b) => a - b)
+  const expected = Object.values(FOUR)
+    .map((file) => file.size)
+    .sort((a, b) => a - b)
+  if (set !== 'four' || sizes.length !== 4 || sizes.some((size, i) => size !== expected[i]))
+    throw Error('Choose the four original FP32 files from the supported Spleeter 4stems release.')
 }

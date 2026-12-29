@@ -62,6 +62,18 @@
 .musical > .flex > small {
   line-height: 1.4;
 }
+.musical .beat-results {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.musical .beat-results small {
+  color: #bfcbdd;
+  margin-left: 3px;
+}
+.musical .btn.beat-review[aria-pressed='false'] {
+  color: #ffda86;
+  border-color: #85643d;
+}
 .musical .pitch-graph {
   display: grid;
   grid-template-columns: 35px minmax(0, 1fr);

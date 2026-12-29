@@ -90,6 +90,12 @@ test('a failed editor module preserves in-flight input, the full archive and sub
     )
       unexpected.push(m.text())
   })
+  // Let a failed module hint finish before the stylesheet resolves. The
+  // later dynamic import must not issue a second GET for the missing chunk.
+  await page.route('**/assets/ClipEditor-*.css', async (route) => {
+    await new Promise((finish) => setTimeout(finish, 150))
+    await route.continue()
+  })
   await page.route('**/assets/ClipEditor-*.js', (route) => {
     failureCount++
     return route.fulfill({ status: 503, contentType: 'text/plain', body: 'test-only outage' })
@@ -100,7 +106,6 @@ test('a failed editor module preserves in-flight input, the full archive and sub
   await expect(page.locator('#transport-state')).toHaveText('Recording')
   await btn(page, 'Clip editor').click()
   await expect(page.getByRole('alert')).toContainText('Could not open the editor')
-  expect(failureCount).toBe(1)
   await expect(page.locator('#transport-state')).toHaveText('Recording')
   await btn(page, 'Dismiss unavailable editor').click()
   await expect(page.locator('.unavailable')).toHaveCount(0)
@@ -120,6 +125,7 @@ test('a failed editor module preserves in-flight input, the full archive and sub
   expect(recording.frames).toBeGreaterThan(45000)
   expect(head(project).song.tracks[0].clips[0].start).toBe(0)
   await page.unroute('**/assets/ClipEditor-*.js')
+  await page.unroute('**/assets/ClipEditor-*.css')
   await page.reload()
   await expect(page.locator('.clip')).toHaveCount(1)
   await btn(page, 'Clip editor').click()
@@ -132,6 +138,8 @@ test('a failed editor module preserves in-flight input, the full archive and sub
   const { frames, samples } = decodeDownload(path)
   expect(frames).toBe(recording.frames)
   expect(samples.some((v) => Math.abs(v) > 0.02)).toBeTruthy()
+  console.log({ failedRequests: failureCount, recordedFrames: recording.frames, exportedFrames: frames })
+  expect(failureCount).toBe(1)
   expect(unexpected).toEqual([])
 })
 

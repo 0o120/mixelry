@@ -1,0 +1,280 @@
+.comp-editor {
+  flex: 1;
+  container-type: size;
+  scroll-padding-top: 70px;
+  padding-bottom: 4px;
+  background: var(--panel);
+  --lead: 95px;
+  --stars: 76px;
+  --pick: 92px;
+}
+.comp-top {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--edge);
+}
+.comp-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 10px;
+  color: var(--sub);
+  font-size: 11px;
+}
+.comp-editor .btn,
+.comp-editor select,
+.comp-editor input.num {
+  height: 26px;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+.comp-editor .btn {
+  border: 1px solid var(--edge);
+  gap: 5px;
+}
+.comp-editor .btn svg {
+  width: 14px;
+  height: 14px;
+}
+.comp-editor .btn.icon {
+  min-width: 26px;
+  width: 26px;
+}
+.comp-editor .btn.primary {
+  color: var(--black);
+}
+.comp-editor label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.comp-toolbar input.num {
+  width: 55px;
+}
+.comp-help {
+  color: var(--sub);
+  margin-left: 7px;
+}
+.comp-row,
+.take-row.comp-row {
+  padding: 3px 10px;
+  display: grid;
+  grid-template-columns: var(--lead) minmax(100px, 1fr) var(--stars) var(--pick);
+  align-items: center;
+  gap: 7px;
+  overflow: visible;
+  font-size: 11px;
+}
+.comp-ribbon {
+  padding-top: 0;
+  color: var(--sub);
+}
+.comp-ribbon strong {
+  text-align: center;
+  font-weight: 500;
+}
+.comp-time {
+  grid-column: span 2;
+  text-align: center;
+  font: 10px var(--mono);
+  color: var(--sub);
+}
+.comp-map,
+.comp-wave {
+  width: 100%;
+  position: relative;
+  background: var(--black);
+  border-radius: 4px;
+  overflow: hidden;
+  height: 26px;
+  font: 11px var(--mono);
+}
+.comp-map small {
+  display: block;
+  padding: 6px;
+  white-space: nowrap;
+}
+.comp-block,
+.comp-material,
+.comp-used,
+.comp-grid,
+.comp-range {
+  position: absolute;
+  inset-block: 0;
+  pointer-events: none;
+}
+.comp-block {
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 26px;
+  color: var(--black);
+}
+.comp-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 18px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.comp-seam::before {
+  content: '';
+  position: absolute;
+  inset: 0 8px;
+  background: #0e1218;
+}
+.comp-seam::after {
+  content: '';
+  width: 10px;
+  height: 16px;
+  background: linear-gradient(to right, #1a2029 37%, #dce2e9 38%, #dce2e9 60%, #1a2029 61%);
+  border-radius: 4px;
+  border: 1px solid #0c1016;
+  z-index: 1;
+}
+.comp-seam:hover::after,
+.comp-seam:focus-visible::after {
+  border-color: white;
+  height: 22px;
+}
+.comp-wave {
+  height: clamp(28px, calc((100cqh - 98px) / 4), 54px);
+  padding: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.take-row.comp-row {
+  padding-block: 2px;
+}
+.comp-editor:has(.comp-exact) {
+  scroll-padding-top: 108px;
+}
+.comp-editor:has(.comp-exact) .comp-wave {
+  height: clamp(28px, calc((100cqh - 136px) / 4), 50px);
+}
+.comp-seam:focus-visible {
+  outline-offset: -2px;
+}
+.comp-map .comp-block {
+  box-shadow: inset 0 -3px #0002;
+}
+.comp-editor .comp-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.comp-material {
+  background: #11151a;
+}
+.take-row.comp-row .comp-wave canvas {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  display: block;
+}
+.comp-used {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: inset 0 -3px currentColor;
+}
+.comp-range {
+  background: #d8efff12;
+  border-inline: 1px dashed #a0bde1c2;
+}
+.comp-grid {
+  width: 1px;
+  background: #fff2;
+}
+.comp-row .btn i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.comp-error {
+  font-size: 12px;
+  color: #ff9fa6;
+  padding: 5px 12px;
+  background: #40272b;
+  user-select: text;
+}
+.comp-exact {
+  background: var(--raised);
+  margin-bottom: 4px;
+}
+.comp-exact input.num {
+  width: 90px;
+}
+.comp-link-list {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  padding: 4px 10px;
+}
+.comp-mic {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel2);
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.comp-mic span,
+.comp-mic small {
+  color: var(--sub);
+}
+.comp-mic .hot {
+  color: var(--hot);
+}
+.comp-mic select {
+  max-width: 100px;
+}
+.comp-mic label {
+  overflow-wrap: anywhere;
+}
+.comp-mic label input {
+  flex: none;
+}
+@container (max-width: 850px) {
+  .comp-help {
+    display: none;
+  }
+}
+@container (max-height: 167px) {
+  .comp-top {
+    position: static;
+  }
+}
+@container (max-width: 540px) {
+  .comp-row {
+    --lead: 78px;
+    --stars: 52px;
+    --pick: 77px;
+  }
+  .comp-row,
+  .take-row.comp-row {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .comp-time {
+    font-size: 9px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .comp-editor .btn {
+    padding-inline: 3px;
+  }
+  .comp-editor .comp-toolbar {
+    padding-inline: 4px;
+  }
+  .comp-editor .comp-top {
+    position: static;
+  }
+}

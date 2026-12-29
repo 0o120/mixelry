@@ -96,6 +96,7 @@ if (
   scenario &&
   ![
     'tracking',
+    'vocal16',
     'mix32',
     'mix64',
     'mix128',

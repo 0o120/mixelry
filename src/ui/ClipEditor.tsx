@@ -19,88 +19,26 @@ import {
 import { Btn, Field, Num, TextBox, color, type Props, useSize } from './common'
 import { clamp, clock, findClip, mapSource, sliceClip, slip, reverseClip } from '../domain'
 import { RATE, type AudioClip, type Track } from '../model'
-import { compSelection, passes, selectPass } from '../takes'
-import { normalizeClip, processStretch, retuneLength, setAnchor, zeroCrossing } from '../clip'
+import { TakeLanes } from './TakeLanes'
+import { normalizeClip, setAnchor, zeroCrossing } from '../clip'
+import { visiblePitch } from '../clip-time'
+import { changeTime, ClipTiming } from './ClipTiming'
 import { Waveform } from './waveform'
 import { consolidate, printTrack } from '../print'
 
 type AudioProps = Props & { c: AudioClip; t: Track }
-function TakeLanes({ u, c, t }: AudioProps) {
-  const [fade, setFade] = useState(240)
-  const list = passes(t, c.take!.group)
-  const comp = t.clips.find(
-    (v): v is AudioClip => v.kind === 'audio' && v.take?.group === c.take!.group && v.take.index === 0,
-  )
-  function choose(v: AudioClip, range = false) {
-    let next = v.id
-    u.trackEdit(t.id, range ? 'Comp selection' : 'Choose take', (d, s) => {
-      if (range && u.range) next = compSelection(s, d, v, u.range, fade, u.project.assets)
-      else selectPass(d, v)
-    })
-    u.select(t.id, next)
-  }
-  return (
-    <div className="takes">
-      <div className="flex wrap">
-        {comp && (
-          <Btn title="Choose edited comp" active={!comp.muted} onClick={() => choose(comp)}>
-            Edited comp
-          </Btn>
-        )}
-        <p>Select a time range, then comp from any pass.</p>
-        <label>
-          Crossfade <Num label="Comp fade frames" value={fade} min={0} max={48000} onSet={setFade} /> frames
-        </label>
-      </div>
-      {list.map((v) => (
-        <div key={v.id} className="take-row">
-          <Btn title={'Choose take ' + v.take!.index} active={!v.muted} onClick={() => choose(v)}>
-            Take {v.take!.index}
-          </Btn>
-          <Waveform
-            c={v}
-            pcm={u.sources[v.assetId]}
-            w={245}
-            h={35}
-            pps={(245 * RATE) / v.length}
-            map={u.map}
-            offset={0}
-            tint={t.color}
-          />
-          <small>{clock(v.length)}</small>
-          <select
-            aria-label={'Rate take ' + v.take!.index}
-            value={v.take!.rating}
-            onChange={(e) =>
-              u.trackEdit(t.id, 'Rate take', (d) => {
-                const clip = d.clips.find((o) => o.id === v.id)
-                if (clip?.kind === 'audio' && clip.take) clip.take.rating = +e.target.value
-              })
-            }
-          >
-            {[0, 1, 2, 3, 4, 5].map((n) => (
-              <option key={n} value={n}>
-                {n ? '★'.repeat(n) : 'Rate'}
-              </option>
-            ))}
-          </select>
-          <Btn title={'Comp from take ' + v.take!.index} disabled={!u.range} onClick={() => choose(v, true)}>
-            Comp range
-          </Btn>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 function Warp({ u, c }: AudioProps) {
   const asset = u.project.assets[c.assetId]
+  const initial = visiblePitch(c, asset.rate)
   const [length, setLength] = useState(c.length),
-    [semi, setSemi] = useState(0),
-    [preserve, setPreserve] = useState(true),
-    [formant, setFormant] = useState(0)
+    [semi, setSemi] = useState(initial?.semitones ?? 0),
+    [preserve, setPreserve] = useState(initial ? initial.formant !== undefined : true),
+    [formant, setFormant] = useState(initial?.formant ?? 0)
   const [quality, setQuality] = useState<'studio' | 'draft'>('studio')
-  const [pitch, setPitch] = useState<{ frame: number; semitones: number }[]>([])
+  const [pitch, setPitch] = useState<{ frame: number; semitones: number }[]>(
+    () => initial?.points?.map((p) => ({ frame: Math.round(p.at * c.length), semitones: p.semitones })) ?? [],
+  )
   const local = () => clamp(u.cursor() - c.start, 0, c.length)
   const edit = (fn: (a: AudioClip) => void) =>
     u.edit('Warp anchors', (s) => {
@@ -108,21 +46,17 @@ function Warp({ u, c }: AudioProps) {
       if (v?.kind === 'audio') fn(v)
     })
   const render = () => {
-    if (!u.writable()) return
-    void u.work('Stretch and pitch', (job) =>
-      processStretch(
-        u,
-        c,
-        {
-          length,
-          semitones: semi,
-          formant: preserve ? formant : undefined,
-          quality,
-          pitch: pitch.length ? pitch : undefined,
-        },
-        job,
-      ),
-    )
+    changeTime(u, c, length, {
+      quality,
+      renderWarp: !!c.warp?.length,
+      pitch: {
+        semitones: semi,
+        formant: preserve ? formant : undefined,
+        points: pitch.length
+          ? pitch.map((p) => ({ at: p.frame / c.length, semitones: p.semitones }))
+          : undefined,
+      },
+    })
   }
   return (
     <div className="warp-panel">
@@ -242,10 +176,15 @@ function Warp({ u, c }: AudioProps) {
         </div>
         <p>
           {pitch.length ? 'Pitch points override the constant shift. ' : ''}Rendering prints the warp and
-          pitch to a new lossless source. Undo restores the original.
+          pitch to a new lossless source. Reset to original in Clip restores the source timing and pitch.
         </p>
         <div className="actions">
-          <Btn className="primary" title="Render stretch" onClick={render}>
+          <Btn
+            className="primary"
+            title="Render stretch"
+            disabled={u.stretches.busy || !!c.picture}
+            onClick={render}
+          >
             Render stretch
           </Btn>
         </div>
@@ -254,11 +193,42 @@ function Warp({ u, c }: AudioProps) {
   )
 }
 
+function ClipPreview({ u, c, t }: AudioProps) {
+  const { ref, w, h } = useSize<HTMLDivElement>()
+  const pcm = u.sources[c.assetId]
+  return (
+    <div
+      className="clip-preview"
+      ref={ref}
+      onPointerDown={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect()
+        u.seekVisible(
+          c.start + clamp(Math.round(((e.clientX - rect.left) / rect.width) * c.length), 0, c.length - 1),
+        )
+      }}
+    >
+      <Waveform
+        w={w}
+        h={h}
+        map={u.map}
+        c={c}
+        pcm={pcm}
+        tint={c.color ?? t.color}
+        pps={(w * RATE) / c.length}
+        offset={0}
+      />
+      {c.warp?.map((p, i) => (
+        <i key={i} className="pin" style={{ left: (p.frame / c.length) * 100 + '%' }} />
+      ))}
+      <i className="clip-cursor" data-clip-cursor={c.start} data-length={c.length} />
+    </div>
+  )
+}
+
 function AudioTools({ u, c, t }: AudioProps) {
   const asset = u.project.assets[c.assetId],
     pcm = u.sources[c.assetId]
   const [mode, setMode] = useState(c.take ? 'takes' : 'clip')
-  const { ref, w, h } = useSize<HTMLDivElement>()
   const edit = (label: string, fn: (a: AudioClip) => void) =>
     u.trackEdit(t.id, label, (d) => {
       const clip = d.clips.find((o) => o.id === c.id)
@@ -316,11 +286,12 @@ function AudioTools({ u, c, t }: AudioProps) {
         </Btn>
       </div>
       {mode === 'warp' ? (
-        <Warp u={u} c={c} t={t} />
+        <Warp key={c.id + '/' + c.assetId} u={u} c={c} t={t} />
       ) : mode === 'takes' && c.take ? (
         <TakeLanes u={u} c={c} t={t} />
       ) : (
         <>
+          <ClipTiming u={u} c={c} onCurve={() => setMode('warp')} />
           <div className="clip-parameters">
             <Field label="Start frame">
               <Num label="Clip start" min={0} value={c.start} onSet={(n) => u.nudge(n - c.start)} />
@@ -424,16 +395,6 @@ function AudioTools({ u, c, t }: AudioProps) {
                 <option value="smooth">Smooth</option>
               </select>
             </Field>
-            <Field label="Speed">
-              <Num
-                label="Varispeed"
-                min={0.0625}
-                max={16}
-                value={c.speed}
-                step={0.01}
-                onSet={(n) => edit('Varispeed', (d) => retuneLength(d, Math.round((c.length * c.speed) / n)))}
-              />
-            </Field>
             <Field label="Channel">
               <select
                 value={c.channelRight !== undefined ? 'mapped' : (c.channel ?? 'auto')}
@@ -462,32 +423,7 @@ function AudioTools({ u, c, t }: AudioProps) {
               </select>
             </Field>
           </div>
-          <div
-            className="clip-preview"
-            ref={ref}
-            onPointerDown={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect()
-              u.seekVisible(
-                c.start +
-                  clamp(Math.round(((e.clientX - rect.left) / rect.width) * c.length), 0, c.length - 1),
-              )
-            }}
-          >
-            <Waveform
-              w={w}
-              h={h}
-              map={u.map}
-              c={c}
-              pcm={pcm}
-              tint={c.color ?? t.color}
-              pps={(w * RATE) / c.length}
-              offset={0}
-            />
-            {c.warp?.map((p, i) => (
-              <i key={i} className="pin" style={{ left: (p.frame / c.length) * 100 + '%' }} />
-            ))}
-            <i className="clip-cursor" data-clip-cursor={c.start} data-length={c.length} />
-          </div>
+          <ClipPreview u={u} c={c} t={t} />
           <div className="piano-tools">
             <Btn title="Move one frame earlier" onClick={() => u.nudge(-1)}>
               <ChevronLeft />
@@ -548,6 +484,25 @@ function AudioTools({ u, c, t }: AudioProps) {
                 </Btn>
               </>
             )}
+            {c.vstPrint && (
+              <Btn title="VST3 print settings" onClick={() => u.open('vst3')}>
+                VST3 print settings
+              </Btn>
+            )}
+            {c.webclap && (
+              <Btn title="WebCLAP print settings" onClick={() => u.open('webclap')}>
+                WebCLAP print settings
+              </Btn>
+            )}
+            <Btn title="Vocal studio" onClick={() => u.open('vocal')}>
+              Vocal studio
+            </Btn>
+            <Btn title="Vocal note editor" onClick={u.openPitch}>
+              Vocal note editor
+            </Btn>
+            <Btn title="Backing vocals" onClick={() => u.open('backing')}>
+              Backing vocals
+            </Btn>
             <Btn title="Separate source" onClick={() => u.open('separation')}>
               Separate source
             </Btn>
@@ -578,7 +533,10 @@ function AudioTools({ u, c, t }: AudioProps) {
             >
               Apply
             </Btn>
-            <Btn title="Delete selected clips" onClick={u.deleteClips}>
+            <Btn
+              title={u.editRange ? 'Delete time selection' : 'Delete selected clips'}
+              onClick={u.deleteClips}
+            >
               <Trash2 />
             </Btn>
           </div>
@@ -588,7 +546,7 @@ function AudioTools({ u, c, t }: AudioProps) {
   )
 }
 export function ClipEditor({ u }: Props) {
-  const selected = u.clip,
+  const selected = u.sourceClip,
     c = selected && u.stretches.current(selected),
     t = u.track
   if (!c || !t)
@@ -647,5 +605,5 @@ export function ClipEditor({ u }: Props) {
         </div>
       </div>
     )
-  return <AudioTools key={c.id} u={u} c={c} t={t} />
+  return <AudioTools key={c.take ? t.id + '/' + c.take.group : c.id} u={u} c={c} t={t} />
 }

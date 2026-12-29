@@ -49,7 +49,7 @@ async function initial(p: Page) {
   await p.getByRole('combobox', { name: 'Snap', exact: true }).selectOption('960')
   await button(p, 'Fit song').click()
   await button(p, 'Zoom out').click()
-  await clips.first().click()
+  await clips.first().locator('.clip-title').click()
   await p.locator('.position').click()
   const field = p.getByLabel('Playhead frame', { exact: true })
   await field.fill('144000')
@@ -133,7 +133,7 @@ test('a left stretch followed by an outward trim restores the earlier notes besi
   page,
 }) => {
   const { errors, clips } = await initial(page)
-  await clips.first().click()
+  await clips.first().locator('.clip-title').click()
   await page.keyboard.press('Delete')
   await expect(clips).toHaveAccessibleName(/144000 to 240000 frames/)
   await edge(page, 'left', 0.25, true)

@@ -66,6 +66,11 @@ export function tonalKey(signal: Float32Array, job: Job = {}) {
       tonal += power[i]
     }
   }
+  const stability = Math.min(1, (tonal / (energy || 1)) * 3) * Math.min(1, timed / 3)
+  return keyProfile(chroma, stability)
+}
+
+export function keyProfile(chroma: Float64Array, stability: number) {
   const total = chroma.reduce((a, b) => a + b, 0)
   if (total) for (let i = 0; i < 12; i++) chroma[i] /= total
   const usable = chroma.filter((p) => p > 0.055).length
@@ -80,7 +85,6 @@ export function tonalKey(signal: Float32Array, job: Job = {}) {
   keys.sort((a, b) => b.score - a.score)
   const rank = keys[0].score,
     gap = rank - keys[1].score
-  const stability = Math.min(1, (tonal / (energy || 1)) * 3) * Math.min(1, timed / 3)
   const confidence = usable >= 3 ? Math.min(1, Math.max(0, (rank - 0.42) * 3), gap * 7) * stability : 0
   return {
     key: confidence < 0.16 ? 'Uncertain' : keys[0].label,

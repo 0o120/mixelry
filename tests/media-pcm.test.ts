@@ -6,7 +6,7 @@ import { decodeFile, encodeRecording } from '../src/media/decode'
 import { decodeFlac } from '../src/media/flac'
 import { readBlock, readWindow, streamSource, BLOCK_FRAMES } from '../src/media/stream'
 import { inspectPcm, waveHeader, aiffHeader, packPcm } from '../src/media/pcm'
-import { code } from '../src/media/common'
+import { code, READ_SIZE } from '../src/media/common'
 import { broadcastSample, sourceFields, validateBroadcast } from '../src/media/broadcast'
 import { printedCues } from '../src/media/cues'
 import { songTemplate } from '../src/domain'
@@ -174,6 +174,57 @@ test('PCM: promote RIFF to RF64 before overflow, with exact ds64 sizes', () => {
   assert.equal(view.getBigUint64(36, true), BigInt(frames))
   assert.equal(view.getUint32(bytes.length - 4, true), 0xffffffff)
   assert.throws(() => aiffHeader({ rate: 96000, channels: 2, frames, bits: 24 }), /4 GiB/)
+})
+
+// One FFmpeg-encoded frame of 16 constant stereo samples (+4096, -4096)
+// with a known total and no optional metadata. No external codec required.
+const shortFlac = Uint8Array.from(
+  Buffer.from(
+    '664c6143800000220010001000000f00000f0ac442f000000010c8817dda0cd392258c7627043264d43f' +
+      'fff86918000f9201001101001f8056',
+    'hex',
+  ),
+)
+
+test('FLAC zero trailers do not add samples or alter indexed reads at EOF', async () => {
+  const expected = [new Float32Array(16).fill(0.125), new Float32Array(16).fill(-0.125)]
+  for (const n of [0, 1, 671, READ_SIZE - 15, READ_SIZE + 671]) {
+    const file = new Blob([shortFlac, new Uint8Array(n)])
+    const { asset, pcm, blob } = await decodeFile(file, 'padded.flac')
+    assert.equal(asset.frames, 16)
+    assert.equal(asset.size, shortFlac.length + n)
+    assert.equal(blob, file)
+    assert.deepEqual(pcm.channels, expected)
+    const { pcm: streamed } = await decodeFlac(file, {}, 8)
+    assert.ok(streamed.stream)
+    assert.equal(streamed.stream.frames, 16)
+    assert.deepEqual(await readWindow(streamed.stream, 0, 16), expected)
+    assert.deepEqual(
+      await readWindow(streamed.stream, 15, 16),
+      expected.map((a) => a.slice(-1)),
+    )
+  }
+})
+
+test('FLAC trailer tolerance requires all declared audio and valid checksums', async () => {
+  const pad = new Uint8Array(671)
+  const missing = shortFlac.slice()
+  missing[25] = 32
+  await assert.rejects(decodeFlac(new Blob([missing, pad])), /sync header/)
+  const unknown = shortFlac.slice()
+  unknown[25] = 0
+  await assert.rejects(decodeFlac(new Blob([unknown, pad])), /sync header/)
+  await assert.rejects(decodeFlac(new Blob([shortFlac.slice(0, -1), pad])), /checksum/)
+  await assert.rejects(decodeFlac(new Blob([shortFlac.slice(0, -1)])), /Truncated/)
+  const shortCount = shortFlac.slice()
+  shortCount[25] = 15
+  await assert.rejects(decodeFlac(new Blob([shortCount, pad])), /excess frames/)
+  for (const n of [0, 671, READ_SIZE + 1]) {
+    await assert.rejects(
+      decodeFlac(new Blob([shortFlac, new Uint8Array(n), new Uint8Array([1])])),
+      /after the final FLAC frame/,
+    )
+  }
 })
 
 test(

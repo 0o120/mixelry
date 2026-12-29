@@ -9,6 +9,8 @@ import type { Region } from '../read'
 import type { Contour } from '../music'
 import { pitchOf } from './pitchDetection'
 import { overlapAdd, type Period } from './psola'
+import { retime, timingSpans, type TimingAnchor } from './retime'
+import { restoreEnvelope } from './formants'
 
 export type TuningSettings = {
   strength: number
@@ -18,28 +20,45 @@ export type TuningSettings = {
 }
 export type Adjustments = Record<number, number>
 type Shift = { frame: number; semitones: number; hz: number }
-export type Correction = { start: number; end: number; points: Shift[] }
+export type Correction = { start: number; end: number; points: Shift[]; formant?: number }
 export type Request = {
   source: Region
   selection: { start: number; end: number }
   corrections: Correction[]
   settings: TuningSettings
   channel?: number
+  timing?: TimingAnchor[]
+  monitor?: boolean
 }
-export type Corrected = { pcm: PCM; from: number }
+export type Corrected = { pcm: PCM; from: number; monitorDb?: number }
 
 export function rebase(clip: AudioClip, key: string, from: number): AudioClip {
   const next = { ...clip, assetId: key, offset: clip.offset - from }
   delete next.stretchSource
+  delete next.vocalEdit
   if (clip.warp) next.warp = clip.warp.map((point) => ({ ...point, source: point.source - from }))
   return next
 }
 
-export function autoTune(data: Contour, root: number, scale: string, confidence: number): Adjustments {
+export function autoTune(
+  data: Contour,
+  root: number,
+  scale: string,
+  confidence: number,
+  custom?: number,
+): Adjustments {
   const offsets: Adjustments = {}
   for (const [i, note] of data.notes.entries()) {
     if (note.confidence < confidence) continue
     const raw = pitchOf(note)
+    if (custom) {
+      let closest = Infinity
+      for (let n = Math.max(0, note.midi - 12); n <= Math.min(127, note.midi + 12); n++) {
+        if (custom & (1 << (n % 12)) && Math.abs(n - raw) < Math.abs(closest - raw)) closest = n
+      }
+      if (Number.isFinite(closest)) offsets[i] = closest - note.midi
+      continue
+    }
     const key = snapPitch(note.midi, root, scale)
     const neighbors = [key, snapPitch(note.midi - 1, root, scale), snapPitch(note.midi + 1, root, scale)]
     const closest = neighbors.reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a))
@@ -50,7 +69,12 @@ export function autoTune(data: Contour, root: number, scale: string, confidence:
 
 /** A constant correction shifts the note center and preserves expressive
  * deviations. Flatten optionally follows a short median of the measured F0. */
-export function corrections(data: Contour, edits: Adjustments, settings: TuningSettings): Correction[] {
+export function corrections(
+  data: Contour,
+  edits: Adjustments,
+  settings: TuningSettings,
+  shaping?: readonly { vibrato?: number; formant?: number }[],
+): Correction[] {
   if (!(settings.strength > 0)) return []
   const result: Correction[] = []
   let j = 0
@@ -58,12 +82,10 @@ export function corrections(data: Contour, edits: Adjustments, settings: TuningS
     if (!Object.hasOwn(edits, i)) continue
     const target = note.midi + edits[i]
     const center = pitchOf(note)
+    const flatten = 100 - (shaping?.[i]?.vibrato ?? 100 - settings.flatten)
+    const formant = ((shaping?.[i]?.formant ?? 0) * settings.strength) / 100
     const amount = (pitch: number) =>
-      clamp(
-        ((target - center + ((center - pitch) * settings.flatten) / 100) * settings.strength) / 100,
-        -24,
-        24,
-      )
+      clamp(((target - center + ((center - pitch) * flatten) / 100) * settings.strength) / 100, -24, 24)
     const delta = amount(center)
     const centerHz = 440 * 2 ** ((center - 69) / 12)
     const points: Shift[] = [{ frame: note.start, semitones: delta, hz: centerHz }]
@@ -89,8 +111,8 @@ export function corrections(data: Contour, edits: Adjustments, settings: TuningS
       }
     }
     points.push({ frame: note.end, semitones: delta, hz: centerHz })
-    if (points.some((p) => Math.abs(p.semitones) > 1e-4))
-      result.push({ start: note.start, end: note.end, points })
+    if (formant || points.some((p) => Math.abs(p.semitones) > 1e-4))
+      result.push({ start: note.start, end: note.end, points, ...(formant ? { formant } : {}) })
   }
   return result
 }
@@ -120,13 +142,21 @@ async function slice(pcm: PCM, from: number, to: number, job: Job) {
   return result
 }
 
-type Segment = { start: number; end: number; fade: number; points: Period[]; synchronous: boolean }
+type Segment = {
+  start: number
+  end: number
+  fade: number
+  points: Period[]
+  synchronous: boolean
+  formant: number
+}
 
 /** Convert the measured clip-time edits into source-native frames without
  * rewriting speed, reverse playback, warp curves or untouched material. */
 export async function correctPitch(rawKernel: string, request: Request, job: Job = {}): Promise<Corrected> {
   const { source, selection, settings, corrections } = request
-  if (!corrections.length) throw new Error('Choose a note or change the target pitch before rendering.')
+  if (!corrections.length && !request.timing?.length)
+    throw new Error('Choose a note or change the target pitch before rendering.')
   const { clip, pcm } = source
   job.signal?.throwIfAborted()
   if (!(
@@ -146,6 +176,8 @@ export async function correctPitch(rawKernel: string, request: Request, job: Job
       correction.start >= previous &&
       correction.end > correction.start &&
       correction.end <= selection.end &&
+      (correction.formant === undefined ||
+        (Number.isFinite(correction.formant) && Math.abs(correction.formant) <= 12)) &&
       correction.points.length >= 2 &&
       correction.points[0].frame === correction.start &&
       correction.points[correction.points.length - 1].frame === correction.end &&
@@ -178,6 +210,15 @@ export async function correctPitch(rawKernel: string, request: Request, job: Job
   if (reference < 0 || targets.some((t) => !t))
     throw new Error('Choose a reference in the current channel mapping.')
   const length = to - from
+  const peak = () => {
+    let level = 0
+    for (const plane of targets) for (let i = 0; i < length; i++) level = Math.max(level, Math.abs(plane[i]))
+    return level
+  }
+  const dryPeak = request.monitor ? peak() : 0
+  const timing = request.timing?.length
+    ? timingSpans(clip, selection, request.timing, rate, from, length)
+    : undefined
   const local = (frame: number) => clamp(Math.round(position(frame)) - from, 0, length)
   const transition = (clamp(settings.transitionMs, 2, 150) * RATE) / 1000
   const edits: Segment[] = []
@@ -204,9 +245,11 @@ export async function correctPitch(rawKernel: string, request: Request, job: Job
     const synchronous = points.every(
       (p) => Math.abs(p.semitones) <= 12.5 && p.period >= 5 && p.period * 3 < end - start,
     )
-    edits.push({ start, end, fade, points, synchronous })
+    edits.push({ start, end, fade, points, synchronous, formant: note.formant ?? 0 })
   }
-  if (!edits.length) throw new Error('The selected notes do not overlap the available source audio.')
+  if (!edits.length && !timing)
+    throw new Error('The selected notes do not overlap the available source audio.')
+  const pitchStage = timing?.length ? 0.56 : 1
   edits.sort((a, b) => a.start - b.start)
   const shifts = new Map<number, number>([
     [0, 0],
@@ -238,7 +281,10 @@ export async function correctPitch(rawKernel: string, request: Request, job: Job
           quality: 'studio',
           pitch,
         },
-        { signal: job.signal, progress: (fraction) => job.progress?.(0.1 + 0.8 * fraction) },
+        {
+          signal: job.signal,
+          progress: (fraction) => job.progress?.(0.1 + (pitchStage - 0.1) * 0.89 * fraction),
+        },
       )
   // The spectral processor has a finite window. Crossfade into an untouched
   // source copy and never admit its output outside the selected note ranges.
@@ -248,8 +294,14 @@ export async function correctPitch(rawKernel: string, request: Request, job: Job
     const hasPrior = !edit.synchronous && !edits[index - 1]?.synchronous && edits[index - 1]?.end === start
     const hasNext = !edit.synchronous && !edits[index + 1]?.synchronous && edits[index + 1]?.start === end
     const direct = edit.synchronous
-      ? overlapAdd(targets, reference, start, end, edit.points, rate, settings.formants)
+      ? overlapAdd(targets, reference, start, end, edit.points, rate, settings.formants, edit.formant)
       : undefined
+    if (!direct && edit.formant && result) {
+      const period = edit.points[Math.floor(edit.points.length / 2)].period
+      const planes = result.channels.map((c) => c.subarray(start, end))
+      const original = planes[reference].slice()
+      restoreEnvelope(planes, original, 0, rate, period, () => ({ period, ratio: 1 }), edit.formant)
+    }
     for (let i = start; i < end; i++) {
       const t = Math.min(1, hasPrior ? 1 : (i - start) / fade, hasNext ? 1 : (end - 1 - i) / fade)
       const blend = 0.5 - 0.5 * Math.cos(Math.PI * t)
@@ -260,8 +312,22 @@ export async function correctPitch(rawKernel: string, request: Request, job: Job
         targets[c][i] = dry + blend * (wet - dry)
       }
     }
-    job.progress?.((result ? 0.9 : 0.1) + ((result ? 0.1 : 0.9) * (index + 1)) / edits.length)
+    const begin = result ? 0.89 : 0
+    job.progress?.(0.1 + (pitchStage - 0.1) * (begin + ((1 - begin) * (index + 1)) / edits.length))
   }
+  if (timing) {
+    const start = edits.length ? pitchStage : 0.1
+    retime(rawKernel, targets, rate, timing, {
+      signal: job.signal,
+      progress: (f) => job.progress?.(start + (1 - start) * f),
+    })
+  }
+  job.signal?.throwIfAborted()
   job.progress?.(1)
-  return { pcm: { rate, channels }, from }
+  // Keep extra monitor headroom when either signal is hot. Difference
+  // playback has a worst-case sum of the two absolute peaks.
+  const monitorDb = request.monitor
+    ? Math.min(-6, -1.5 - 20 * Math.log10(Math.max(1, dryPeak + peak())))
+    : undefined
+  return { pcm: { rate, channels }, from, ...(monitorDb === undefined ? {} : { monitorDb }) }
 }

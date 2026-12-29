@@ -257,3 +257,40 @@ test('direct monitor toggles slew without changing captured input or master mete
   assert.ok(outL.every((x) => x === 0) && outR.every((x) => x === 0))
   assert.deepEqual(reports.filter((m) => m.op === 'clock').at(-1)!.meters.master, [0, 0])
 })
+
+for (const cancel of [false, true])
+  test(
+    'quantized ' +
+      (cancel ? 'early cancellation' : 'recording') +
+      ' preserves a pending stream wait across capture generations',
+    () => {
+      const { send, run, reports, left, outL } = worklet()
+      left.fill(0.25)
+      run(40)
+      const feeder = new Port()
+      send({ op: 'feeder', port: feeder as unknown as MessagePort })
+      const reply = feeder.onmessage as unknown as (e: { data: unknown }) => void
+      send({ op: 'prune', revision: 2, sources: {}, remove: [] })
+      send({ op: 'play', gen: 1, frame: 0, continuous: true })
+      run()
+      send({ op: 'record', gen: 2, frame: 256, channels: 2, beats: 0, quantized: true })
+      run()
+      assert.equal(reports.find((r) => r.op === 'armed')?.error, undefined)
+      if (cancel) send({ op: 'finish', gen: 3 })
+      run(4)
+      assert.ok(
+        outL.every((x) => x === 0),
+        'Playback advanced before the source was ready',
+      )
+      reply({ data: { op: 'ready', token: 1, revision: 2 } })
+      run(5)
+      assert.ok(
+        outL.every((x) => x === 0.25),
+        'The original stream reservation should wake playback',
+      )
+      if (!cancel) send({ op: 'finish', gen: 3 })
+      const done = reports.find((r) => r.op === 'done')
+      assert.equal(done?.frames, cancel ? 0 : 384)
+      assert.equal(done?.gaps, 0)
+    },
+  )

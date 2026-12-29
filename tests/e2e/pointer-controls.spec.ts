@@ -16,7 +16,9 @@ async function start(p: Page) {
   return errors
 }
 
-test('plain wheel zooms around the exact timeline frame and only a hovered fader moves', async ({ page }) => {
+test('wheel over a distant waveform keeps the playhead fixed and only a hovered fader moves', async ({
+  page,
+}) => {
   const errors = await start(page)
   const ruler = page.locator('.ruler'),
     zoom = slide(page, 'Horizontal zoom')
@@ -28,10 +30,12 @@ test('plain wheel zooms around the exact timeline frame and only a hovered fader
   const marker = page.locator('.cursor-layer .playhead')
   await expect.poll(async () => Math.abs((await marker.boundingBox())!.x - box.x - 265)).toBeLessThan(3)
   const x = (await marker.boundingBox())!.x
-  await page.mouse.move(x, box.y + 72)
+  const frame = await ruler.getAttribute('aria-valuenow')
+  await page.mouse.move(box.x + box.width * 0.78, box.y + 95)
   await page.mouse.wheel(0, -120)
   await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(old + 0.2)
   await expect.poll(async () => Math.abs((await marker.boundingBox())!.x - x)).toBeLessThan(2)
+  await expect(ruler).toHaveAttribute('aria-valuenow', frame!)
   const after = await zoom.inputValue()
   const origin = slide(page, 'Scroll timeline')
   const view = await origin.inputValue()
@@ -171,7 +175,7 @@ test('wheel edits group into one undo step, Escape cancels and independent wheel
   expect(errors).toEqual([])
 })
 
-test('track headers scroll vertically while empty lanes zoom at the pointer', async ({ page }) => {
+test('track headers scroll vertically while empty lanes zoom around the playhead', async ({ page }) => {
   const errors = await start(page)
   for (let i = 0; i < 9; i++) await btn(page, 'Add audio track').click()
   const rows = page.locator('.lanes')
@@ -185,9 +189,83 @@ test('track headers scroll vertically while empty lanes zoom at the pointer', as
   await expect.poll(() => rows.evaluate((el) => el.scrollTop)).not.toBe(at)
   await expect(zoom).toHaveValue(base)
   const shifted = await rows.evaluate((el) => el.scrollTop)
+  const playhead = page.locator('.cursor-layer .playhead')
+  const x = (await playhead.boundingBox())!.x
   await page.mouse.move(viewport.x + viewport.width * 0.85, y)
   await page.mouse.wheel(0, -120)
   await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(Number(base))
+  await expect.poll(async () => Math.abs((await playhead.boundingBox())!.x - x)).toBeLessThan(2)
   await expect.poll(() => rows.evaluate((el) => el.scrollTop)).toBe(shifted)
+  expect(errors).toEqual([])
+})
+
+test('zoom in and out keeps a panned playhead in place and brings an offscreen playhead back', async ({
+  page,
+}) => {
+  const errors = await start(page)
+  const ruler = page.locator('.ruler')
+  const r = (await ruler.boundingBox())!
+  const zoom = slide(page, 'Horizontal zoom')
+  const marker = page.locator('.cursor-layer .playhead')
+  const left = async () => (await marker.boundingBox())!.x - r.x
+  await page.mouse.click(r.x + r.width * 0.37, r.y + 29)
+  const frame = await ruler.getAttribute('aria-valuenow')
+  await btn(page, 'Zoom in').click()
+  const x = await left()
+  expect(x).toBeGreaterThan(r.width * 0.3)
+  const before = Number(await zoom.inputValue())
+  await page.mouse.move(r.x + r.width * 0.9, r.y + 30)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -125)
+  await page.keyboard.up('Control')
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(before + 0.2)
+  await expect.poll(async () => Math.abs((await left()) - x)).toBeLessThan(2)
+  await page.mouse.move(r.x + 25, r.y + 25)
+  await page.mouse.wheel(0, 110)
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeLessThan(before + 0.4)
+  await expect.poll(async () => Math.abs((await left()) - x)).toBeLessThan(2)
+  await page.mouse.wheel(Math.ceil(x + 80), 0)
+  await expect.poll(left).toBeLessThan(-20)
+  await page.mouse.wheel(0, -100)
+  await expect.poll(async () => Math.abs((await left()) - r.width / 2)).toBeLessThan(2)
+  await expect(ruler).toHaveAttribute('aria-valuenow', frame!)
+  expect(errors).toEqual([])
+})
+
+test('playing zoom tracks the live transport frame and paused zoom holds its new position', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === 'webkit', 'Audio unavailable on this Windows WebKit build')
+  const errors = await start(page)
+  const ruler = page.locator('.ruler')
+  const zoom = slide(page, 'Horizontal zoom')
+  const r = (await ruler.boundingBox())!
+  const state = page.locator('#transport-state')
+  await page.mouse.click(r.x + r.width * 0.14, r.y + 20)
+  const startFrame = Number(await ruler.getAttribute('aria-valuenow'))
+  const base = Number(await zoom.inputValue())
+  await page.mouse.move(r.x + r.width * 0.91, r.y + 26)
+  await page.keyboard.press('Space')
+  await expect(state).toHaveText('Playing')
+  const marker = page.locator('.cursor-layer .playhead')
+  await expect.poll(async () => (await marker.boundingBox())!.x - r.x).toBeGreaterThan(r.width * 0.2)
+  await page.mouse.wheel(0, -170)
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeGreaterThan(base + 0.3)
+  // At origin zero, the new origin equals the live frame times (1 - 1/factor).
+  // The ruler reports the frame at the zoom repaint, just after the wheel event.
+  const live = Number(await ruler.getAttribute('aria-valuenow'))
+  const origin = Number(await slide(page, 'Scroll timeline').inputValue())
+  const anchor = origin / (1 - Math.exp(-170 * 0.0028))
+  expect(anchor).toBeGreaterThan(startFrame + 1200)
+  expect(Math.abs(anchor - live)).toBeLessThan(4800)
+  await expect(state).toHaveText('Playing')
+  await page.keyboard.press('Space')
+  await expect(state).toHaveText('Paused')
+  const held = (await marker.boundingBox())!.x
+  await page.mouse.wheel(0, 95)
+  await expect.poll(async () => Number(await zoom.inputValue())).toBeLessThan(base + 0.5)
+  await expect.poll(async () => Math.abs((await marker.boundingBox())!.x - held)).toBeLessThan(2)
+  await expect(state).toHaveText('Paused')
   expect(errors).toEqual([])
 })

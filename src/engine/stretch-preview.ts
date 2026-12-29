@@ -1,4 +1,5 @@
 import type { AudioClip } from '../model'
+import type { MonitorClip } from '../clip-time'
 import {
   sourceAt,
   STRETCH_HOP_SECONDS,
@@ -21,7 +22,7 @@ function interpolate(plane: Float32Array, i: number, d: number, t: number) {
 }
 
 // A short, normalized low-pass for the audition path. It only depends
-// on the device conversion ratio. Speed changes do not transpose grains.
+// on the device conversion ratio and the requested grain pitch.
 function lowpass(ratio: number) {
   let filter = filters.get(ratio)
   if (filter) return filter
@@ -112,18 +113,23 @@ export class StretchReader {
     this.first = clip.reverse ? hi : lo
     this.direction = clip.reverse ? -1 : 1
     this.length = Math.max(0, clip.length - this.interval)
+    const controls = (clip as MonitorClip).previewTiming
+    const pitch = controls
+      ? (controls.preservePitch ? controls.varispeed : controls.effective) * 2 ** (controls.semitones / 12)
+      : 1
+    const grainRate = this.ratio * pitch
     const maxHop = Math.max(
       this.interval,
-      Math.min(projectRate * STRETCH_HOP_SECONDS, this.span / (2 * this.ratio)),
+      Math.min((projectRate * STRETCH_HOP_SECONDS) / Math.max(1, pitch), this.span / (2 * grainRate)),
     )
     this.count = Math.max(1, Math.ceil(this.length / maxHop))
     this.hop = this.length / this.count || this.interval
     // An irrational rotation spreads adjacent and nested selections
     // across the hop. Only the time of the calculation changes.
     this.slot = this.hop * (0.08 + 0.7 * ((0.5 + order * 0.6180339887498949) % 1))
-    this.stride = Math.min(this.span / 2, this.hop * this.ratio)
+    this.stride = Math.min(this.span / 2, this.hop * grainRate)
     this.search = Math.round(rate * STRETCH_SEARCH_SECONDS)
-    if (rate > outputRate) this.filter = lowpass(rate / outputRate)
+    if (rate * pitch > outputRate) this.filter = lowpass((rate * pitch) / outputRate)
     // Slightly irregular spacing avoids sampling only the zero crossings
     // of a tone at a multiple of the probe rate.
     for (let i = 0; i < PROBES; i++) {
@@ -179,6 +185,7 @@ export class StretchReader {
       a.start !== b.start ||
       a.length !== b.length ||
       a.speed !== b.speed ||
+      this.stride !== other.stride ||
       a.offset !== b.offset ||
       a.reverse !== b.reverse ||
       this.channelL !== other.channelL ||
@@ -471,6 +478,7 @@ export class StretchReader {
    * avoids skipping the hit between two analysis windows, or repeating
    * it when moving more slowly. The scan covers at most 4,097 samples. */
   private transient(index: number) {
+    if (Math.abs(this.stride - this.hop * this.ratio) > 1e-7) return NaN
     const speed = this.clip.speed
     const radius = Math.ceil(Math.max(1, speed) * this.stride)
     if (this.clip.warp?.length || radius > 2048 || speed < 0.25 || speed > 2.25) return NaN

@@ -48,6 +48,9 @@ export function PluginPanel({ u }: Props) {
           ))}
         </select>
       </div>
+      <Btn title="WebCLAP plug-ins" disabled={u.capture.busy} onClick={() => u.open('webclap')}>
+        WebCLAP plug-ins
+      </Btn>
       <MissingProcessors u={u} items={missing} />
       <div className="processor-list">
         {choices.map(([type, v]) => (
@@ -90,6 +93,9 @@ export function PluginPanel({ u }: Props) {
 
       {t.frozen && <p>Unfreeze this track before adding processors.</p>}
       <div className="between wrap">
+        <Btn title="Portable prints" onClick={() => u.open('portable-print')}>
+          Portable prints
+        </Btn>
         <Btn title="Browse instruments" onClick={() => u.open('instruments')}>
           <AudioLines />
           Browse instruments

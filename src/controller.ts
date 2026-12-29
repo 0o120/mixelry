@@ -2,6 +2,7 @@ import { clamp, id, midiClip } from './domain'
 import { TempoMap } from './engine/time'
 import type { Controller, Note, Range, Song } from './model'
 import { expandMidiRoutes } from './engine/midi-route'
+import { resolveTrack } from './articulations/resolve'
 import { controllerData, noteEvents } from './smf'
 
 export type InputMessage =
@@ -228,13 +229,37 @@ export class MidiTake {
   }
 }
 
-export type MidiOut = { frame: number; order: number; data: number[] }
-export function outputEvents(s: Song, key: string): MidiOut[] {
-  s = expandMidiRoutes(s)
+export type MidiOut = {
+  frame: number
+  order: number
+  data: number[]
+  switchKey?: boolean
+  switchUntil?: number
+}
+export function outputEvents(s: Song, key: string, techniques = false): MidiOut[] {
+  s = expandMidiRoutes(s, 'plain')
   const map = new TempoMap(s.tempo),
     out: MidiOut[] = []
-  const t = s.tracks.find((t) => t.id === key)
+  let t = s.tracks.find((t) => t.id === key)
   if (!t || t.muted) return out
+  if (techniques) {
+    const result = resolveTrack(t, 'external')
+    t = result.track
+    for (const cue of result.keys) {
+      const at = map.tickToFrame(cue.start)
+      const off = Math.max(at + 1, map.tickToFrame(cue.end))
+      out.push(
+        {
+          frame: at,
+          order: -1,
+          data: [0x90 | cue.channel, cue.pitch, cue.velocity],
+          switchKey: true,
+          switchUntil: map.tickToFrame(cue.through),
+        },
+        { frame: off, order: -2, data: [0x80 | cue.channel, cue.pitch, 0], switchKey: true },
+      )
+    }
+  }
   for (const c of t.clips)
     if (c.kind === 'midi' && !c.muted) {
       for (const e of noteEvents(c))
@@ -244,18 +269,24 @@ export function outputEvents(s: Song, key: string): MidiOut[] {
 }
 export function chase(events: MidiOut[], at: number) {
   const active = new Map<number, number[][]>(),
-    controls = new Map<string, number[]>()
-  for (const { data, frame } of events) {
+    controls = new Map<string, number[]>(),
+    switches = new Map<number, number[]>()
+  for (const { data, frame, switchKey, switchUntil } of events) {
     if (frame >= at) break
     const kind = data[0] >> 4,
       ch = data[0] & 15
     const key = ch * 128 + data[1]
-    if (kind === 9) {
+    if (switchKey) {
+      if (kind === 9 && data[2] && (switchUntil ?? Infinity) > at) switches.set(ch, data)
+      continue
+    }
+    if (kind === 9 && data[2]) {
       const list = active.get(key) ?? []
       list.push(data)
       active.set(key, list)
-    } else if (kind === 8) active.get(key)?.shift()
+    } else if (kind === 8 || kind === 9) active.get(key)?.shift()
     else controls.set(data[0] + ':' + ([10, 11].includes(kind) ? data[1] : 0), data)
   }
-  return [...controls.values(), ...[...active.values()].flat()]
+  const triggers = [...switches].flatMap(([channel, on]) => [on, [0x80 | channel, on[1], 0]])
+  return [...controls.values(), ...triggers, ...[...active.values()].flat()]
 }

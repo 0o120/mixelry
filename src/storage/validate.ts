@@ -15,6 +15,20 @@ import {
   type Track,
 } from '../model'
 import { validatePictures } from '../media/video/types'
+import { validMatrices } from '../media/batch/state'
+import { validatePatchSettings } from '../patch/state'
+import { validRelease } from '../release/state'
+import { validShow } from '../show/state'
+import { validateVocalEdit } from '../analysis/musical/vocal-state'
+import { validateBacking } from '../vocal/backing/state'
+import { validateWebClap } from '../webclap/state'
+import { validateSpatial } from '../spatial/model'
+import { validateAdr } from '../adr/state'
+import { validArrangement } from '../arrangements/state'
+import { validSnapshots } from '../snapshots/state'
+import { validateGrooves } from '../groove/state'
+import { validateHarmony } from '../harmony/state'
+import { validateArticulations } from '../articulations/state'
 import { validateMidiRoutes } from '../engine/midi-route'
 import { checkStretchGeometry } from './stretch'
 
@@ -173,6 +187,24 @@ function media(assets: Project['assets'], id: string): Asset {
  * legitimately share a digest with the root. */
 function checkStretch(source: StretchSource, render: Asset, assets: Project['assets']) {
   check(record(source) && source.rendered === render.id, 'stale stretch render')
+  if (source.pitch !== undefined) {
+    const p = source.pitch
+    check(
+      record(p) && finite(p.semitones, -24, 24) && optional(p.formant, (n) => finite(n, -24, 24)),
+      'stretch pitch',
+    )
+    if (p.points !== undefined) {
+      check(Array.isArray(p.points) && p.points.length > 0 && p.points.length <= 65536, 'stretch pitch curve')
+      let last = -1
+      for (const point of p.points) {
+        check(
+          record(point) && finite(point.at, 0, 1) && point.at > last && finite(point.semitones, -24, 24),
+          'stretch pitch point',
+        )
+        last = point.at
+      }
+    }
+  }
   const original = media(assets, source.assetId)
   check(
     optional(source.renderOffset, (phase) => finite(phase, 0, 1) && phase < 1),
@@ -224,6 +256,17 @@ function checkClip(clip: Clip, assets: Project['assets'], clipIds: Set<string>) 
     const asset = media(assets, clip.assetId)
     if (clip.stretchSource !== undefined) checkStretch(clip.stretchSource, asset, assets)
     check(
+      optional(clip.linkedStretch, (v) => finite(v, 1 / 1024, 1024)),
+      'linked stretch ratio',
+    )
+    if (clip.vocalEdit !== undefined) validateVocalEdit(clip.vocalEdit, assets)
+    if (clip.backing !== undefined) validateBacking(clip.backing, assets)
+    if (clip.webclap !== undefined) validateWebClap(clip.webclap)
+    if (clip.vstPrint !== undefined) {
+      check(clip.webclap === undefined, 'one processor print')
+      validateWebClap(clip.vstPrint)
+    }
+    check(
       finite(clip.offset, 0, asset.frames) && finite(clip.speed, 0, 1024) && clip.speed > 0,
       'audio source bounds',
     )
@@ -241,6 +284,7 @@ function checkClip(clip: Clip, assets: Project['assets'], clipIds: Set<string>) 
         record(clip.take) &&
           safeId(clip.take.group) &&
           integer(clip.take.index) &&
+          optional(clip.take.pass, (v) => integer(v, 1)) &&
           finite(clip.take.rating, 0, 5),
         'take info',
       )
@@ -464,6 +508,7 @@ function checkInstrument(instrument: Instrument, assets: Project['assets'], dept
 }
 
 function checkTrack(track: Track, assets: Project['assets'], clipIds: Set<string>) {
+  validatePatchSettings(track)
   check(text(track.name) && color(track.color) && text(track.output, 256), 'track name, color or output')
   check(db(track.gainDb) && optional(track.trimDb, db) && finite(track.pan, -1, 1), 'track gain or pan')
   check(
@@ -664,8 +709,25 @@ function checkGraph(tracks: Track[]) {
   check(queue.length === nodes.size, 'routing feedback cycle')
 }
 
+function validFollow(action: unknown) {
+  return (
+    record(action) &&
+    (action.kind === 'next' || action.kind === 'stop' || (action.kind === 'scene' && safeId(action.sceneId)))
+  )
+}
+
 function checkSong(song: Song, assets: Project['assets']) {
   check(record(song) && song.rate === RATE && text(song.name) && text(song.notes, 2 ** 22), 'song properties')
+  check(optional(song.renderSets, validMatrices), 'batch export recipes')
+  check(
+    optional(song.show, (s) => validShow(s, assets)),
+    'live show',
+  )
+  check(
+    optional(song.release, (value) => validRelease(value, assets)),
+    'release masters',
+  )
+  check(optional(song.mixerSnapshots, validSnapshots), 'mixer snapshots')
   if (song.smf !== undefined)
     check(
       record(song.smf) &&
@@ -803,9 +865,16 @@ function checkSong(song: Song, assets: Project['assets']) {
       )
     }
   }
-  if (song.cue !== undefined) {
-    const c = song.cue
-    check(record(c) && record(c.tracks) && db(c.gainDb) && optional(c.click, bool), 'monitor mix')
+  for (const c of [song.cue, song.cueB]) {
+    if (c === undefined) continue
+    check(
+      record(c) &&
+        optional(c.name, (v) => text(v, 128)) &&
+        record(c.tracks) &&
+        db(c.gainDb) &&
+        optional(c.click, bool),
+      'monitor mix',
+    )
     for (const [key, send] of Object.entries(c.tracks)) {
       check(tracks.has(key) && record(send) && db(send.db) && bool(send.pre), 'cue route')
     }
@@ -846,7 +915,16 @@ function checkSong(song: Song, assets: Project['assets']) {
               db(cell.gainDb) &&
               integer(cell.cycles, 1, 128) &&
               optional(cell.mapping, (n) => integer(n, 0, 127)) &&
-              optional(cell.follow, (v) => v === 'next' || v === 'stop'),
+              optional(cell.follow, (v) => v === 'next' || v === 'stop') &&
+              optional(
+                cell.followRule,
+                (rule) =>
+                  cell.follow === undefined &&
+                  record(rule) &&
+                  validFollow(rule.a) &&
+                  optional(rule.b, validFollow) &&
+                  integer(rule.weight, 0, 100),
+              ),
             'cell configuration',
           )
           const content = list(cell.clips, 'cell clips')
@@ -863,6 +941,11 @@ function checkSong(song: Song, assets: Project['assets']) {
     )
     validatePictures({ ...song, tracks: unfrozen }, assets)
   }
+  validateGrooves(song)
+  validateHarmony(song)
+  validateArticulations(song)
+  validateSpatial(song)
+  validateAdr(song, assets)
 }
 
 export type RevisionLink = Pick<Revision, 'id' | 'parent'>
@@ -898,6 +981,7 @@ export function checkRevision(revision: Revision, assets: Project['assets']) {
       list(revision.tags, 'revision tags').every((v) => text(v)),
       'tags',
     )
+  check(optional(revision.arrangement, validArrangement), 'arrangement range')
   checkSong(revision.song, assets)
 }
 

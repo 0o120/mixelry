@@ -1,0 +1,49 @@
+.cue-head,
+.cue-balance {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cue-head .btn,
+.cue-balance .btn,
+.cue-delay .btn {
+  border-color: var(--edge);
+}
+.cue-head input {
+  max-width: 190px;
+}
+.cue-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.cue-balance {
+  padding: 10px;
+  background: var(--panel2);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.cue-balance > .slider {
+  flex: 1 1 185px;
+}
+.cue-balance small {
+  width: 100%;
+  line-height: 1.4;
+}
+.cue-delay summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--sub);
+}
+.cue-delay p {
+  color: var(--sub);
+  font-size: 12px;
+  margin: 6px 0;
+  line-height: 1.45;
+}
+.cue-delay output {
+  font: 11px var(--mono);
+  color: var(--accent);
+}

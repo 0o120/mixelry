@@ -1,4 +1,7 @@
 import { cleanName, extent } from '../domain'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { gameManifest, MANIFEST } from './batch/game'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { extraSamples, printSong } from './window'
 import type { Instrument, Job, Range, Song, Sources } from '../model'
 import {
@@ -37,7 +40,7 @@ export const modes = {
   markers: 'Split at markers',
 }
 export type Mode = keyof typeof modes
-export const isStem = (mode: Mode) => mode === 'stems' || mode === 'dry' || mode === 'buses'
+export const isStem = (mode: Mode | 'matrix') => mode === 'stems' || mode === 'dry' || mode === 'buses'
 export const extension = (format: Format) => (format === 'vorbis' ? 'ogg' : format)
 export const isPCM = (format: Format) => format === 'wav' || format === 'flac' || format === 'aiff'
 export function rates(format: Format) {
@@ -117,6 +120,7 @@ export type Delivery = {
   embedMarkers?: boolean
 }
 export type Print = {
+  matrix?: import('./batch/state').MatrixEntry
   name: string
   start: number
   end: number
@@ -124,11 +128,30 @@ export type Print = {
   frames: number
   estimate: number
 }
-export type Plan = { files: Print[]; name: string; zip: boolean; bytes: number; cue?: string; mode: Mode }
-export type Printed = { name: string; start: number; end: number; report: ExportReport; bytes: number }
-export type Receipt = {
+export type Plan = {
+  files: Print[]
   name: string
-  mode: Mode
+  zip: boolean
+  bytes: number
+  cue?: string
+  mode: Mode | 'matrix'
+  deltaFrom?: string
+}
+export type Printed = {
+  name: string
+  start: number
+  end: number
+  report: ExportReport
+  bytes: number
+  matrix?: Print['matrix']
+  sha256?: string
+}
+export type Receipt = {
+  batchVersion?: 1
+  gameManifest?: string
+  name: string
+  mode: Plan['mode']
+  deltaFrom?: string
   format: Format
   revision: string
   files: Printed[]
@@ -186,7 +209,7 @@ export function cueSheet(song: Song, file: string, range: Range, title: string, 
   return lines.join('\r\n') + '\r\n'
 }
 
-function estimate(frames: number, config: Settings) {
+export function estimate(frames: number, config: Settings) {
   const samples = frames * config.channels
   if (isPCM(config.format)) return Math.ceil((samples * config.bits) / 8) + 4096
   const kbps = config.format === 'vorbis' ? 192 : config.bitrate
@@ -195,6 +218,22 @@ function estimate(frames: number, config: Settings) {
 
 function numbered(i: number, text: string, ext: string) {
   return String(i + 1).padStart(2, '0') + ' - ' + safeName(text) + '.' + ext
+}
+
+export function feedsMaster(song: Song, t: Song['tracks'][number], sends: boolean) {
+  function directInstrument(source?: Instrument): boolean {
+    return (
+      !!source &&
+      (Object.values(source.outputs ?? {}).includes(song.master.id) ||
+        !!source.layers?.some(directInstrument))
+    )
+  }
+  return (
+    !t.output ||
+    t.output === song.master.id ||
+    directInstrument(t.instrument) ||
+    (sends && t.sends.some((path) => path.to === song.master.id))
+  )
 }
 
 export function planDelivery(song: Song, task: Delivery, config: Settings, sources?: Sources): Plan {
@@ -272,19 +311,9 @@ export function planDelivery(song: Song, task: Delivery, config: Settings, sourc
     })
   }
   if (isStem(mode)) {
-    function directInstrument(source?: Instrument): boolean {
-      return (
-        !!source &&
-        (Object.values(source.outputs ?? {}).includes(song.master.id) ||
-          !!source.layers?.some(directInstrument))
-      )
-    }
     const outputs = song.tracks.filter((t) =>
       mode === 'buses'
-        ? !t.output ||
-          t.output === song.master.id ||
-          directInstrument(t.instrument) ||
-          (config.sends && t.sends.some((path) => path.to === song.master.id))
+        ? feedsMaster(song, t, config.sends)
         : t.kind !== 'bus' && (t.kind !== 'return' || (mode === 'stems' && config.sends)),
     )
     if (!outputs.length) throw new Error('No source tracks found for stems.')
@@ -366,6 +395,19 @@ export async function deliver(
   }
   if (!handle && requiresPicker(plan))
     throw new Error('This download may exceed browser memory. Use Save as or choose a shorter range.')
+  if (plan.mode === 'matrix') {
+    receipt.batchVersion = 1
+    receipt.deltaFrom = plan.deltaFrom
+    const hashes = await mediaTask<string[]>(
+      { op: 'batchInputs', song, files: plan.files },
+      { signal: job.signal },
+    )
+    for (const [i, file] of plan.files.entries()) {
+      if (!file.matrix || !hashes[i] || (file.matrix.inputs && file.matrix.inputs !== hashes[i]))
+        throw Error('This revision changed during review. Check the export queue again.')
+      file.matrix.inputs = hashes[i]
+    }
+  }
   if (
     plan.mode === 'markers' &&
     settings.level === 'off' &&
@@ -425,15 +467,27 @@ export async function deliver(
         const produce = (write: OutputWriter, stage: Job) =>
           mixdownToWriter(song, sources, file.options, write, stage)
         if (['wav', 'aiff', 'vorbis'].includes(file.options.format)) {
-          return streamMember(
-            produce,
+          const hash = file.matrix ? sha256.create() : undefined
+          const streamed = await streamMember(
+            (write, stage) =>
+              produce(async (data, position) => {
+                hash?.update(data)
+                await write(data, position)
+              }, stage),
             async (readable, signal) => {
               await zip.add(file.name, readable, { signal, uncompressedSize: file.estimate })
             },
             part,
           )
+          return { ...streamed, sha256: hash && bytesToHex(hash.digest()) }
         }
+        let digest: string | undefined
         const store = async (blob: Blob, stage: Job) => {
+          // Seekable encoders patch headers. Hash only after their final write.
+          if (file.matrix) {
+            digest = await mediaTask<string>({ op: 'batchHash', file: blob }, portion(stage, 0, 0.45))
+            stage = portion(stage, 0.45, 1)
+          }
           await zip.add(file.name, new BlobReader(blob), {
             signal: stage.signal,
             onprogress: (read, total) => {
@@ -443,7 +497,7 @@ export async function deliver(
         }
         if (destination) {
           const saved = await seekableMember(produce, store, part, file.estimate)
-          if (saved) return saved
+          if (saved) return { ...saved, sha256: digest }
         }
         if (file.estimate > DOWNLOAD_GUARD)
           throw new Error(
@@ -451,7 +505,7 @@ export async function deliver(
           )
         const mix = await mixdownWithReport(song, sources, file.options, portion(part, 0, 0.9))
         await store(mix.blob, portion(part, 0.9, 1))
-        return { report: mix.report, bytes: mix.blob.size }
+        return { report: mix.report, bytes: mix.blob.size, sha256: digest }
       }
       for (const [i, file] of plan.files.entries()) {
         signal?.throwIfAborted()
@@ -459,16 +513,27 @@ export async function deliver(
           file,
           portion(job, (0.98 * i) / plan.files.length, (0.98 * (i + 1)) / plan.files.length),
         )
+        if (file.matrix && (file.frames !== result.report.frames || !result.sha256))
+          throw Error('The file length or digest could not be confirmed for ' + file.name + '.')
         receipt.files.push({
           name: file.name,
           start: file.start,
           end: file.end,
           report: result.report,
           bytes: result.bytes,
+          matrix: file.matrix,
+          sha256: result.sha256,
         })
         progress?.((0.98 * (i + 1)) / plan.files.length)
       }
       if (plan.cue) await zip.add(plan.name.slice(0, -4) + '.cue', new TextReader(plan.cue), { signal })
+      if (plan.mode === 'matrix') {
+        const manifest = gameManifest(receipt)
+        if (manifest) {
+          receipt.gameManifest = await mediaTask<string>({ op: 'batchHash', file: manifest }, { signal })
+          await zip.add(MANIFEST, new BlobReader(manifest), { signal })
+        }
+      }
       receipt.elapsedMs = Math.round(performance.now() - start)
       await zip.add('Render report.json', new BlobReader(reportBlob(receipt)), { signal })
       await zip.close()

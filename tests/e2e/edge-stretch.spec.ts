@@ -112,7 +112,11 @@ test('Ctrl selects across tracks, Ctrl alone affects one, Ctrl+Shift on either e
 }) => {
   const errors = await start(page, 3)
   const clips = page.locator('.clip')
-  const selectB = () => clips.nth(1).click({ modifiers: ['Control'] })
+  const selectB = () =>
+    clips
+      .nth(1)
+      .locator('.clip-title')
+      .click({ modifiers: ['Control'] })
   await selectB()
   await expect(page.locator('.clip.selected')).toHaveCount(2)
   await selectB()
@@ -123,7 +127,7 @@ test('Ctrl selects across tracks, Ctrl alone affects one, Ctrl+Shift on either e
   await expect(clips.nth(1)).toHaveAccessibleName(/0 to 48000 frames/)
   await button(page, 'Undo').click()
   await expect(clips.first()).toHaveAccessibleName(/0 to 96000 frames/)
-  await clips.first().click()
+  await clips.first().locator('.clip-title').click()
   if ((await page.locator('.clip.selected').count()) !== 2) await selectB()
   await drag(page, clips.first(), 'left', 0.245, 2, true)
   await expect(clips.first()).toHaveAccessibleName(/0 to 96000 frames/)
@@ -162,7 +166,10 @@ test('mixed audio and MIDI selection stretches notes and audio, an ordinary trim
   await button(page, 'Fit song').click()
   await button(page, 'Zoom out').click()
   const clips = page.locator('.clip')
-  await clips.first().click({ modifiers: ['Control'] })
+  await clips
+    .first()
+    .locator('.clip-title')
+    .click({ modifiers: ['Control'] })
   await expect(page.locator('.clip.selected')).toHaveCount(2)
   await drag(page, clips.last(), 'right', 0.25, 2)
   await expect(clips.first()).toHaveAccessibleName(/0 to 120000 frames/)
@@ -353,7 +360,10 @@ test('keyboard-only stretch accepts percentages, seconds and frames and offers l
   await expect(page.locator('.busy')).toHaveCount(0)
   await expect(clips.first()).toHaveAccessibleName(/24000 to 108000 frames/)
   await expect(clips.last()).toHaveAccessibleName(/12000 to 54000 frames/)
-  await clips.last().click({ modifiers: ['Control'] })
+  await clips
+    .last()
+    .locator('.clip-title')
+    .click({ modifiers: ['Control'] })
   await expect(page.locator('.clip.selected')).toHaveCount(1)
   await clips.first().focus()
   await page.keyboard.press('Shift+F10')
@@ -380,7 +390,10 @@ test('plain edge drag trims selected clips by one common distance and a stretch 
 }) => {
   const errors = await start(page, 3)
   const all = page.locator('.clip')
-  await all.nth(1).click({ modifiers: ['Control'] })
+  await all
+    .nth(1)
+    .locator('.clip-title')
+    .click({ modifiers: ['Control'] })
   await expect(page.locator('.clip.selected')).toHaveCount(2)
   const rect = (await all.first().boundingBox())!
   await page.mouse.move(rect.x + 3, rect.y + rect.height * 0.72)

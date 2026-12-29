@@ -2,6 +2,7 @@ import type { Effect, Lane, Macro, Track } from '../model'
 import { bound, envelope, type Envelope } from './math'
 import type { TempoMap } from './time'
 import { tremolo } from './plugins'
+import { VOCAL, voiceSpec } from '../vocal/settings'
 import type { Source } from './pages'
 import { filterCoefficients } from './biquad'
 
@@ -55,6 +56,7 @@ const driveControls = {
 
 export const effectSpecs: Record<string, EffectSpec> = {
   [tremolo.id]: tremolo,
+  [VOCAL]: voiceSpec,
   eq: {
     name: 'Parametric EQ',
     category: 'Tone',
@@ -445,7 +447,16 @@ export interface Processor {
   reset(): void
   inherit?(prior: Processor): void
   adjust?(next: Effect, frames: number): void
-  process(bus: Stereo, sidechain: Stereo | undefined, size: number, frame: number, step: number): void
+  readonly vocal?: { readonly hz: number; readonly cents: number; readonly confidence: number }
+  readonly mask?: number
+  process(
+    bus: Stereo,
+    sidechain: Stereo | undefined,
+    size: number,
+    frame: number,
+    step: number,
+    outputFrame?: number,
+  ): void
 }
 
 export class Control {

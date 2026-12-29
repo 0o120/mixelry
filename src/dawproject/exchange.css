@@ -1,0 +1,101 @@
+.dp-exchange,
+.dp-card,
+.dp-report {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.dp-exchange {
+  flex: none;
+}
+.dp-title,
+.dp-actions,
+.dp-option,
+.dp-title small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dp-title,
+.dp-actions {
+  flex-wrap: wrap;
+}
+.dp-title {
+  justify-content: space-between;
+}
+.dp-actions {
+  justify-content: flex-end;
+}
+.dp-actions small {
+  margin-right: auto;
+}
+.dp-title small svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.dp-card,
+.dp-report {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  padding: 16px;
+  border-radius: 7px;
+  gap: 9px;
+}
+.dp-card > .btn {
+  justify-self: start;
+}
+.dp-report strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.dp-report ul {
+  overflow: auto;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 5px;
+  border: 1px solid var(--edge);
+  color: var(--sub);
+  background: var(--black);
+  max-height: min(28vh, 240px);
+  font-size: 12px;
+}
+.dp-report li {
+  list-style: none;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.dp-report li:first-child {
+  border: 0;
+}
+.dp-report li b {
+  color: var(--text);
+  font-weight: 600;
+}
+.dp-card progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.dp-option input {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .dialog-content:has(> .dp-exchange) {
+    padding: 12px;
+  }
+  .dp-card,
+  .dp-report {
+    padding: 11px;
+  }
+  .dp-actions .btn {
+    flex: 1 1 auto;
+    font-size: 12px;
+  }
+  .dp-actions small:empty {
+    display: none;
+  }
+  .dp-report ul {
+    max-height: 22vh;
+  }
+}

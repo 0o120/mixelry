@@ -1,0 +1,141 @@
+dialog.wide:has(.mix-snapshot) {
+  width: min(880px, 96vw);
+}
+.mix-snapshot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+.mix-snapshot p {
+  margin: 0;
+}
+.mix-snapshot-tools,
+.mix-snapshot-buttons,
+.mix-snapshot-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 8px;
+}
+.mix-snapshot-tools {
+  align-items: end;
+}
+.mix-snapshot-footer {
+  justify-content: space-between;
+}
+.mix-snapshot .btn,
+.mix-snapshot-footer .btn {
+  gap: 5px;
+  white-space: nowrap;
+}
+.mix-snapshot-tools .field,
+.mix-snapshot-tools > input {
+  flex: 1 1 152px;
+}
+.mix-snapshot .field input,
+.mix-snapshot .field select,
+.mix-snapshot-tools > input,
+.mix-snapshot-tools > select {
+  min-width: 0;
+  width: 100%;
+  height: 32px;
+}
+.mix-snapshot-tools > select {
+  width: auto;
+}
+.mix-snapshot small,
+.mix-snapshot-footer small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.mix-snapshot-range {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.mix-snapshot-list {
+  max-height: 39dvh;
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.mix-snapshot-list > label {
+  display: grid;
+  grid-template-columns: 21px minmax(145px, 1fr) minmax(100px, 0.8fr) minmax(100px, 165px);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 13px;
+  cursor: pointer;
+  min-height: 46px;
+}
+.mix-snapshot-list > label + label {
+  border-top: 1px solid var(--edge);
+}
+.mix-snapshot-list > label.snapshot-on {
+  background: #b6f77909;
+}
+.mix-snapshot-list > label:hover {
+  background: #ffffff09;
+}
+.mix-snapshot-list b {
+  font-weight: 560;
+  display: block;
+}
+.mix-snapshot-list span {
+  overflow-wrap: anywhere;
+}
+.mix-snapshot-list > p {
+  padding: 13px;
+}
+.mix-snapshot-list input {
+  margin: 0;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.mix-snapshot-value {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mix-snapshot-list svg {
+  color: var(--accent);
+  width: 100%;
+  max-height: 38px;
+  fill: none;
+  stroke-width: 1.5;
+}
+@media (max-width: 630px) {
+  .mix-snapshot-range {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mix-snapshot-list > label {
+    grid-template-columns: 16px 1.3fr 1fr;
+    gap: 6px;
+    padding: 7px;
+  }
+  .mix-snapshot-list svg {
+    grid-column: 2/-1;
+    max-height: 30px;
+  }
+  .mix-snapshot-tools,
+  .mix-snapshot-buttons {
+    gap: 6px;
+  }
+  .mix-snapshot-tools .field {
+    flex-basis: 125px;
+  }
+  .mix-snapshot-footer .btn {
+    padding: 0 7px;
+  }
+  .dialog-footer:has(.mix-snapshot-footer) {
+    padding: 10px;
+  }
+  .dialog-content:has(.mix-snapshot) {
+    padding: 13px;
+  }
+}

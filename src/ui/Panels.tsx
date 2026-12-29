@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { InputChannels } from './InputChannels'
 import { Equalizer } from './Equalizer'
 import { SourcePanel } from './SourcePanel'
@@ -8,16 +9,23 @@ import { VcaPanel } from './ControlGroups'
 import { PackPanel } from '../media/packs'
 import { SeparationPanel } from '../separation/SeparationPanel'
 import { MidiPanel } from './MidiPanel'
+import { PhrasePanel } from '../phrase/PhrasePanel'
+import { Sequences } from './Sequences'
+import { GroovePanel } from '../groove/GroovePanel'
+import { HarmonyPanel } from '../harmony/HarmonyPanel'
 import { ReviewProcessors } from './ProcessorRecovery'
 import { PluginPanel } from './PluginPanel'
 import { InstrumentPanel } from './InstrumentPanel'
 import { Settings, Diagnostics, Calibration } from './Settings'
 import { NewProject, TrackSettings, Routing } from './ProjectSetup'
 import { ProjectPanel } from '../storage/ProjectPanel'
+import { Snapshots } from '../snapshots/Snapshots'
+import { TransferPanel } from '../transfer/TransferPanel'
 import { CommandPanel, ContextMenu } from './Commands'
 import { Section } from './Section'
 import { Versions } from './Versions'
 import { ExportPanel } from '../media/ExportPanel'
+import { BatchPanel } from '../media/batch/BatchPanel'
 import { Save } from 'lucide-react'
 import { Btn, Dialog, Field, Meter, Num, type Props } from './common'
 import { StretchDialog } from './StretchDialog'
@@ -126,7 +134,7 @@ function InputPanel({ u }: Props) {
                   disabled={!!c.calibration || c.wired}
                   onChange={(e) => c.enableMonitor(e.target.checked)}
                 />{' '}
-                Monitor through headphones
+                Monitor through headphones{c.vocal ? ' · tuned' : ''}
               </label>
               <p>
                 {c.wired
@@ -153,6 +161,9 @@ function InputPanel({ u }: Props) {
               </Btn>
             </div>
           )}
+          <Btn title="Vocal studio" disabled={c.busy} onClick={() => u.open('vocal')}>
+            Vocal studio
+          </Btn>
           {c.stream && <Calibration key={c.key} u={u} />}
         </>
       )}
@@ -258,6 +269,28 @@ function InputPanel({ u }: Props) {
     </Dialog>
   )
 }
+const DawprojectPanel = lazy(async () => ({ default: (await import('../dawproject/Panel')).DawprojectPanel }))
+const Alternates = lazy(async () => ({ default: (await import('../arrangements/Alternates')).Alternates }))
+const ArticulationPanel = lazy(async () => ({
+  default: (await import('../articulations/ArticulationPanel')).ArticulationPanel,
+}))
+const ReleasePanel = lazy(async () => ({ default: (await import('../release/ReleasePanel')).ReleasePanel }))
+const AafPanel = lazy(async () => ({ default: (await import('../aaf/Panel')).AafPanel }))
+const PatchPanel = lazy(async () => ({ default: (await import('../patch/PatchPanel')).PatchPanel }))
+const SpatialPanel = lazy(async () => ({ default: (await import('../spatial/SpatialPanel')).SpatialPanel }))
+const ShowPanel = lazy(async () => ({ default: (await import('../show/ShowPanel')).ShowPanel }))
+const ConformPanel = lazy(async () => ({ default: (await import('../conform/ConformPanel')).ConformPanel }))
+const BackingPanel = lazy(async () => ({
+  default: (await import('../vocal/backing/BackingPanel')).BackingPanel,
+}))
+const LabPanel = lazy(async () => ({ default: (await import('../vst3/LabPanel')).LabPanel }))
+const WebClapPanel = lazy(async () => ({ default: (await import('../webclap/WebClapPanel')).WebClapPanel }))
+const VocalPanel = lazy(async () => ({ default: (await import('../vocal/VocalPanel')).VocalPanel }))
+const AdrPanel = lazy(async () => ({ default: (await import('../adr/AdrPanel')).AdrPanel }))
+const PortablePrintPanel = lazy(async () => ({
+  default: (await import('../portable-print/Panel')).PortablePrintPanel,
+}))
+const StudioTools = lazy(async () => ({ default: (await import('./StudioTools')).StudioTools }))
 export function Panels({ u }: Props) {
   const p = u.panel
   if (!p) return u.contextMenu ? <ContextMenu u={u} /> : null
@@ -265,8 +298,13 @@ export function Panels({ u }: Props) {
   if (p === 'track') return <TrackSettings u={u} />
   if (p === 'routing') return <Routing u={u} />
   if (p === 'section') return <Section u={u} />
+  if (p === 'arrangements') return <Alternates u={u} />
   if (p === 'shortcuts' || p === 'palette') return <CommandPanel key={p} u={u} />
   if (p === 'packs') return <PackPanel u={u} />
+  if (p === 'backing') return <BackingPanel u={u} />
+  if (p === 'vst3') return <LabPanel u={u} />
+  if (p === 'webclap') return <WebClapPanel u={u} />
+  if (p === 'vocal') return <VocalPanel u={u} />
   if (p === 'separation') return <SeparationPanel u={u} />
   if (p === 'eq') return <Equalizer u={u} />
   if (p === 'source') return <SourcePanel u={u} />
@@ -275,12 +313,17 @@ export function Panels({ u }: Props) {
   if (p === 'library') return <LibraryPanel u={u} />
   if (p === 'plugin') return <PluginPanel u={u} />
   if (p === 'midi') return <MidiPanel u={u} />
+  if (p === 'phrase') return <PhrasePanel u={u} />
+  if (p === 'sequences') return <Sequences u={u} />
+  if (p === 'groove') return <GroovePanel u={u} />
+  if (p === 'harmony') return <HarmonyPanel u={u} />
+  if (p === 'articulations') return <ArticulationPanel u={u} />
   if (p === 'instruments') return <InstrumentPanel u={u} />
   if (p === 'input') return <InputPanel u={u} />
-  if (p === 'export')
+  if (p === 'export' || p === 'batch')
     return (
       <ReviewProcessors u={u}>
-        <ExportPanel u={u} />
+        {p === 'batch' ? <BatchPanel u={u} /> : <ExportPanel u={u} />}
       </ReviewProcessors>
     )
   if (p === 'versions') return <Versions u={u} />
@@ -323,12 +366,35 @@ export function Panels({ u }: Props) {
           Download current revision only
         </Btn>
         <small>Current-only copies omit undo, other versions, branches and unused files.</small>
+        <Btn title="Portable prints" onClick={() => u.open('portable-print')}>
+          Portable prints
+        </Btn>
+        <small>
+          Include a rendered mix and individual channels alongside editable sources for a collaborator.
+        </small>
       </Dialog>
     )
   if (p === 'stretch') return <StretchDialog u={u} />
   if (p === 'time') return <TimeDialog u={u} />
   if (p === 'diagnostics') return <Diagnostics u={u} />
   if (p === 'settings') return <Settings u={u} />
+  if (p === 'portable-print') return <PortablePrintPanel u={u} />
+  if (p === 'tools') return <StudioTools u={u} />
   if (p === 'project') return <ProjectPanel u={u} />
+  if (p === 'show') return <ShowPanel u={u} />
+  if (p === 'patch') return <PatchPanel u={u} />
+  if (p === 'spatial')
+    return (
+      <ReviewProcessors u={u}>
+        <SpatialPanel u={u} />
+      </ReviewProcessors>
+    )
+  if (p === 'release') return <ReleasePanel u={u} />
+  if (p === 'snapshots') return <Snapshots u={u} />
+  if (p === 'transfer') return <TransferPanel u={u} />
+  if (p === 'dawproject') return <DawprojectPanel u={u} />
+  if (p === 'aaf') return <AafPanel u={u} />
+  if (p === 'conform') return <ConformPanel u={u} />
+  if (p === 'adr') return <AdrPanel u={u} />
   return <Help u={u} />
 }

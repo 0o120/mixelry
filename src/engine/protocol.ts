@@ -1,5 +1,6 @@
 import type { CueMix, PCM, Song, Sources } from '../model'
 import type { Meters } from './render'
+import type { VoiceMonitor } from '../vocal/settings'
 import type { Kernel } from './sample'
 import type { Page, PageKey, SourceMap, StreamStats } from './pages'
 import type { MixerMove } from './edits'
@@ -12,6 +13,7 @@ export const CHUNK = 4096
 export const MAX_INPUT_CHANNELS = 8
 export const POOL = 12
 export type Audition = 'a' | 'b' | 'difference'
+export type CueBus = 'a' | 'b'
 type IRBank = { id: string; kernel: StereoKernel }[]
 
 export type Request =
@@ -39,13 +41,13 @@ export type Request =
       same: boolean
     }
   | { op: 'feeder'; port: MessagePort }
-  | { op: 'warm' }
+  | { op: 'warm'; vocal?: boolean }
   | { op: 'reclaim' }
   | { op: 'stabilize'; epoch: number }
   | { op: 'meterRate'; hz: 12 | 25 }
   | { op: 'observe'; token: number; id?: string }
   | { op: 'returnWindow'; token: number; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }
-  | { op: 'mix'; moves: MixerMove[]; serial: number; cue?: CueMix | null; end?: number }
+  | { op: 'mix'; moves: MixerMove[]; serial: number; cue?: CueMix | null; cueB?: CueMix | null; end?: number }
   | { op: 'write'; token: number; pass: number; entries: WriteMonitorEntry[]; song?: Song }
   | { op: 'writeValue'; token: number; value: number | number[] }
   | {
@@ -64,6 +66,7 @@ export type Request =
   | { op: 'scrubMove'; id: number; move: number; frame: number; speed: number }
   | { op: 'scrubEnd'; id: number; frame?: number }
   | { op: 'prune'; revision: number; remove: string[]; sources: SourceMap }
+  | { op: 'referenceMix'; moves: MixerMove[]; mode: Audition; gainDb: number }
   | { op: 'switch'; mode: Audition; gainDb: number }
   | { op: 'play' | 'seek'; gen: number; frame: number; continuous?: boolean; until?: number }
   | { op: 'stopAt'; token: number; frame: number }
@@ -81,13 +84,15 @@ export type Request =
       preRoll?: number
     }
   | { op: 'recycle'; channels: Float32Array[] }
-  | { op: 'click' | 'monitor'; enabled: boolean }
+  | { op: 'click'; enabled: boolean }
+  | { op: 'monitor'; enabled: boolean; voice?: VoiceMonitor; token?: number }
   | { op: 'panic' }
   | { op: 'note'; trackId: string; pitch: number; velocity: number; channel: number }
   | { op: 'control'; trackId: string; cc: number; value: number; channel: number }
 
 export type Report =
   | { op: 'retired' }
+  | { op: 'monitorFailed'; token: number }
   | { op: 'applied'; serial: number; ok: boolean }
   | { op: 'ready' }
   | { op: 'reference'; token: number; waiting: boolean }

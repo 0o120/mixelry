@@ -18,9 +18,10 @@ const clips = (u: Props['u']) =>
   )
 export function AudioAnalysis({ u }: Props) {
   const options = clips(u)
-  const active = u.clip?.kind === 'audio' ? u.clip : options[0]?.clip
+  const pointed = u.sourceClip
+  const active = pointed?.kind === 'audio' ? pointed : options[0]?.clip
   const [tab, setTab] = useState<'spectrum' | 'beats' | 'pitch' | 'align' | 'master' | 'reference'>(
-    active ? 'spectrum' : 'master',
+    active ? (u.pitchRequest ? 'pitch' : u.drumRequest ? 'beats' : 'spectrum') : 'master',
   )
   return (
     <div className="audio-analysis" style={color(u.track?.color ?? '#bce678')}>

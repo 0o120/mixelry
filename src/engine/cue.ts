@@ -23,8 +23,12 @@ export class CueSend {
   set(db: number, pre: boolean, ramp: number) {
     this.retireAfter = -1
     const amp = gain(bound(db, -120, 12))
-    this.goalPre = pre ? amp : 0
-    this.goalPost = pre ? 0 : amp
+    const nextPre = pre ? amp : 0,
+      nextPost = pre ? 0 : amp
+    // Editing another send must not restart this in-flight transition.
+    if (ramp && nextPre === this.goalPre && nextPost === this.goalPost) return
+    this.goalPre = nextPre
+    this.goalPost = nextPost
     this.remaining = ramp
     if (!ramp) this.commit()
   }

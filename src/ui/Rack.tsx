@@ -1,5 +1,6 @@
 import { removeSend } from '../connections'
 import { runtimeState } from '../processor-state'
+import { VOCAL } from '../vocal/settings'
 import { safeMode } from '../processors'
 import { isBand, removeInsert } from '../equalizer'
 import { CompareRack } from './Compare'
@@ -305,26 +306,33 @@ function Insert({
               <Reduction u={u} fx={e} />
             </>
           )}
-          {Object.entries(spec?.params ?? {}).map(([key, p]) => (
-            <Slider
-              u={u}
-              key={key}
-              label={p.name}
-              write={p.static ? undefined : { trackId: t.id, param: 'fx:' + e.id + ':' + key }}
-              min={p.min}
-              max={p.max}
-              step={p.step}
-              unit={p.unit}
-              reset={p.default}
-              log={p.log}
-              value={e.params[key] ?? p.default}
-              change={(n, preview) =>
-                adjust((f) => {
-                  f.params[key] = n
-                }, preview)
-              }
-            />
-          ))}
+          {type === VOCAL && spec && (
+            <Btn title="Edit in Vocal studio" onClick={() => u.openVocal(t.id, e.id)}>
+              Vocal studio
+            </Btn>
+          )}
+          {Object.entries(spec?.params ?? {})
+            .filter(([, p]) => type !== VOCAL || !p.static)
+            .map(([key, p]) => (
+              <Slider
+                u={u}
+                key={key}
+                label={p.name}
+                write={p.static ? undefined : { trackId: t.id, param: 'fx:' + e.id + ':' + key }}
+                min={p.min}
+                max={p.max}
+                step={p.step}
+                unit={p.unit}
+                reset={p.default}
+                log={p.log}
+                value={e.params[key] ?? p.default}
+                change={(n, preview) =>
+                  adjust((f) => {
+                    f.params[key] = n
+                  }, preview)
+                }
+              />
+            ))}
           {spec && (
             <Slider
               u={u}

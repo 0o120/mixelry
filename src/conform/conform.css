@@ -1,0 +1,170 @@
+dialog.wide:has(.conform-app) {
+  width: min(950px, 96vw);
+}
+.conform-app,
+.conform-list,
+.conform-events > div > div,
+.conform-events button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+.conform-app p {
+  margin: 0;
+  line-height: 1.55;
+}
+.conform-app small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.conform-actions,
+.conform-tools,
+.conform-counts,
+.conform-options,
+.conform-app label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.conform-actions .btn,
+.conform-tools .btn {
+  gap: 6px;
+  white-space: nowrap;
+}
+.conform-list .conform-actions,
+.conform-tools {
+  justify-content: space-between;
+}
+.conform-tools .field {
+  flex: 1 1 170px;
+}
+.conform-tools .field select,
+.conform-tools .field input {
+  width: 100%;
+  height: 32px;
+  min-width: 0;
+}
+.conform-app input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.conform-list textarea {
+  width: 100%;
+  padding: 10px;
+  resize: vertical;
+  min-height: 96px;
+  max-height: 35vh;
+  font: 11px/1.5 monospace;
+  min-width: 0;
+  white-space: pre;
+  overflow: auto;
+}
+.conform-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.conform-counts span {
+  padding: 6px 10px;
+  background: var(--panel);
+  border-radius: 4px;
+  font-size: 12px;
+}
+.conform-warn,
+.conform-events .unresolved > span {
+  color: #ffc58b;
+}
+.conform-events {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  max-height: 42dvh;
+  overflow: auto;
+  border-radius: 6px;
+}
+.conform-events > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1fr);
+  padding: 7px 12px 7px 0;
+  gap: 9px;
+  align-items: center;
+}
+.conform-events > div + div {
+  border-top: 1px solid var(--edge);
+}
+.conform-events > div > div,
+.conform-events button {
+  gap: 4px;
+}
+.conform-events select {
+  min-width: 0;
+  width: 100%;
+  height: 31px;
+}
+.conform-events button {
+  border: 0;
+  padding: 8px 12px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.conform-events button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #b6f7790d;
+}
+.conform-events b {
+  font-weight: 570;
+  overflow-wrap: anywhere;
+}
+.conform-events button:hover {
+  background: #ffffff08;
+}
+.conform-events button:focus-visible {
+  outline-offset: -3px;
+}
+.conform-events small,
+.conform-app details p {
+  font-variant-numeric: tabular-nums;
+}
+.conform-app summary {
+  cursor: pointer;
+}
+.conform-app details p {
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+@media (max-width: 650px) {
+  .conform-inputs {
+    grid-template-columns: 1fr;
+  }
+  .conform-list textarea {
+    height: 108px;
+  }
+  .conform-events > div {
+    grid-template-columns: minmax(0, 1fr) 86px;
+    gap: 5px;
+  }
+  .conform-events > div > div {
+    grid-column: 1/-1;
+    padding-left: 12px;
+  }
+  .dialog-content:has(.conform-app),
+  .dialog-footer:has(.conform-actions) {
+    padding: 11px;
+  }
+  .conform-actions .btn {
+    padding: 0 7px;
+  }
+  .conform-actions .spacer {
+    display: none;
+  }
+  .conform-actions {
+    gap: 6px;
+  }
+}

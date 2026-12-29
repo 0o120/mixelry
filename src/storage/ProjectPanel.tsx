@@ -151,6 +151,20 @@ export function ProjectPanel({ u }: Props) {
             <FolderOpen />
             Open file
           </Btn>
+          <Btn title="Import tracks" disabled={busy || files.readOnly} onClick={() => u.open('transfer')}>
+            <AudioLines />
+            Import tracks
+          </Btn>
+          <Btn title="DAWproject exchange" disabled={busy} onClick={() => u.open('dawproject')}>
+            <Archive />
+            DAWproject exchange
+          </Btn>
+          <Btn title="Import AAF audio" disabled={busy} onClick={() => u.open('aaf')}>
+            <AudioLines /> Import AAF audio
+          </Btn>
+          <Btn title="Album mastering" disabled={busy} onClick={() => u.open('release')}>
+            <AudioLines /> Album mastering
+          </Btn>
           <Btn
             title="Save as copy"
             disabled={busy || !!files.missing.length}

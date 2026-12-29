@@ -60,6 +60,8 @@ export type ExportOptions = {
   bwfOrigin?: number
   broadcast?: import('./broadcast').BroadcastFields
   embedMarkers?: boolean
+  /** Optional WAVE sampler loop in file-local output frames, end exclusive. */
+  sampleLoop?: Range
   title?: string
   artist?: string
   album?: string
@@ -100,6 +102,10 @@ export type DecodeResult = {
   metadata?: Record<string, string>
 }
 export type Request =
+  | import('../portable-print/types').PrintRequest
+  | { op: 'batchInputs'; song: Song; files: import('./delivery').Print[] }
+  | { op: 'batchVerify'; files: File[] }
+  | { op: 'batchHash'; file: Blob }
   | MarkerRequest
   | PackRequest
   | { op: 'videoCapabilities'; config?: VideoProbe }
@@ -111,6 +117,10 @@ export type Request =
   | { op: 'measure'; song: Song; sources: Sources; options: ExportOptions }
   | { op: 'write'; song: Song; sources: Sources; options: ExportOptions; port: MessagePort }
 export type Result =
+  | import('../portable-print/types').Rendered
+  | import('./batch/compare').Reference
+  | string[]
+  | string
   | Mixdown
   | MediaFile
   | ExportReport

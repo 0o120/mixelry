@@ -107,8 +107,23 @@ export function overlapAdd(
   points: Period[],
   rate: number,
   formants: boolean,
+  formantShift = 0,
 ) {
   const reference = sources[channel] ?? sources[0]
+  if (formantShift && points.every((p) => p.semitones === 0)) {
+    const output = sources.map((c) => c.slice(start, end))
+    const longest = points.reduce((n, p) => Math.max(n, p.period), 0)
+    restoreEnvelope(
+      output,
+      reference,
+      start,
+      rate,
+      longest,
+      (frame) => at(points, frame + start),
+      formantShift,
+    )
+    return output
+  }
   const marks: number[] = []
   const initial = at(points, start)
   const radius = Math.round(initial.period)
@@ -171,6 +186,7 @@ export function overlapAdd(
     for (let i = 0; i < samples.length; i++)
       samples[i] = sum[i] > 1e-5 ? samples[i] / sum[i] : sources[c][i + start]
   }
-  if (formants) restoreEnvelope(wet, reference, start, rate, longest, (frame) => at(points, frame + start))
+  if (formants || formantShift)
+    restoreEnvelope(wet, reference, start, rate, longest, (frame) => at(points, frame + start), formantShift)
   return wet
 }

@@ -84,7 +84,10 @@ export function detectGuides(u: Studio, c: AudioClip) {
     const { analyze } = await import('./analysis/jobs')
     const result = await analyze(
       'rhythm',
-      { region: { clip: c, pcm: u.sources[c.assetId] }, options: { start: from, end: to } },
+      {
+        region: { clip: c, pcm: u.sources[c.assetId] },
+        options: { start: from, end: to, purpose: 'transients' },
+      },
       job,
     )
     if (!result.onsets.length) throw Error('No distinct transients in this interval.')

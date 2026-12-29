@@ -36,11 +36,41 @@ const buildRoots = [
   'public/icon.svg',
   'public/manifest.webmanifest',
   'docs/GUIDE.md',
+  'docs/WORKFLOWS.md',
+  'docs/ENGINE.md',
+  'docs/PORTABLE_PRINT.md',
+  'docs/PICTURE_CHANGES.md',
+  'docs/GAME_ASSETS.md',
+  'docs/AAF.md',
+  'docs/ADR.md',
+  'docs/PATCHES.md',
+  'docs/SPATIAL.md',
+  'docs/ARTICULATIONS.md',
+  'docs/COMPING.md',
+  'docs/CUE_MIXES.md',
+  'docs/DAWPROJECT.md',
+  'docs/HARMONY.md',
+  'docs/SCENE_FOLLOWS.md',
   'docs/MEDIA.md',
   'docs/PACKS.md',
   'docs/LIBRARY.md',
   'docs/MIDI.md',
   'docs/MUSICAL.md',
+  'docs/VOCAL_STUDIO.md',
+  'docs/VOCAL_DSP.md',
+  'docs/VOCAL_EDITING.md',
+  'docs/VOCAL_BACKING.md',
+  'docs/WEBCLAP.md',
+  'docs/VST3_LAB.md',
+  'scripts/vst3/build.py',
+  'scripts/vst3/guest-init.sh',
+  'scripts/vst3/host.c',
+  'scripts/vst3/inputs.json',
+  'src/vocal/dsp/vocal.h',
+  'src/webclap/abi.h',
+  'src/webclap/memory.h',
+  'src/webclap/vocal.cpp',
+  'src/webclap/bridge.cpp',
   'docs/SCORE.md',
   'docs/SEPARATION.md',
   'docs/STORAGE.md',
@@ -58,6 +88,9 @@ const legalFiles = [
 ]
 export function sourceAllowed(path) {
   if (buildRoots.includes(path) || legalFiles.includes(path)) return true
+  // Developer checks for generated fixtures. Keep their exact filenames
+  // explicit. No external validation packages or test media are bundled.
+  if (path === 'tests/aaf-fixture.py' || path === 'tests/dawproject-validate.py') return true
   return /^(?:src|scripts|tests)\/(?:[a-zA-Z0-9_@-][\w@.-]*\/)*[a-zA-Z0-9_@-][\w@.-]*\.(ts|tsx|css|mjs)$/.test(
     path,
   )

@@ -62,13 +62,25 @@ export function regions(s: Song) {
  * visible pass to avoid accidentally comping hidden alternatives. */
 export function matchedClips(s: Song, track: Track, clipId: string) {
   const ids = [clipId]
-  if (!track.group) return ids
   const source = track.clips.find((c) => c.id === clipId)
   if (!source) return ids
-  for (const t of members(s, track)) {
+  const take = source.kind === 'audio' && visibleClip(source) ? source.take : undefined
+  if (!track.group && !take) return ids
+  for (const t of s.tracks) {
     if (t.id === track.id) continue
+    const grouped = !!track.group && t.group === track.group
+    if (!grouped && (!take || t.kind !== 'audio' || !visibleTrack(s, t))) continue
     const matches = t.clips.filter(
-      (c) => c.start === source.start && c.length === source.length && visibleClip(c),
+      (c) =>
+        c.start === source.start &&
+        c.length === source.length &&
+        visibleClip(c) &&
+        (grouped ||
+          (take &&
+            c.kind === 'audio' &&
+            c.take?.group === take.group &&
+            c.take.index === take.index &&
+            (take.index !== 0 || !take.pass || !c.take.pass || c.take.pass === take.pass))),
     )
     if (matches.length === 1) ids.push(matches[0].id)
   }

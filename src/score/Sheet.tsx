@@ -7,6 +7,7 @@ import { cancellations, type Clef, type Key, signatureSteps, stepY } from './sig
 export type Actions = {
   selected: Set<string>
   focus?: string
+  technique?: (id: string) => string | undefined
   choose: (id: string, extend: boolean) => void
   start: (event: ReactPointerEvent, head: Head) => void
 }
@@ -211,6 +212,7 @@ function Chord({
           head.unisons?.find((id) => actions?.selected.has(id)) ??
           head.id
         const chosen = actions?.selected.has(active)
+        const technique = actions?.technique?.(active)
         const description =
           head.name +
           ', measure ' +
@@ -223,6 +225,7 @@ function Chord({
             className={'score-head' + (chosen ? ' chosen' : '')}
             role={actions ? 'button' : undefined}
             aria-label={actions ? description : undefined}
+            aria-description={technique ? 'Technique ' + technique : undefined}
             aria-pressed={chosen}
             aria-keyshortcuts={actions ? 'Enter Space Shift+Enter Control+Enter Meta+Enter' : undefined}
             tabIndex={actions ? (actions.focus === active && !symbol.from ? 0 : -1) : undefined}
@@ -246,7 +249,7 @@ function Chord({
                 : undefined
             }
           >
-            {actions && <title>{description}</title>}
+            {actions && <title>{description + (technique ? ' · ' + technique : '')}</title>}
             {chosen && <ellipse className="score-halo" cx={at} cy={y} rx={11} ry={8.5} />}
             {head.accidental !== undefined && place.accidentalX !== undefined && (
               <text className="score-accidental" x={x + place.accidentalX} y={y}>
@@ -346,6 +349,51 @@ function VoicePart({
   )
 }
 
+/** One label per onset, including independent unisons. Tied fragments
+ * do not trigger or print a second technique. */
+function Techniques({
+  score,
+  scale,
+  index,
+  y,
+}: {
+  score: Score
+  scale: MeasureScale
+  index: number
+  y: number
+}) {
+  const names = new Map<number, Set<string>>()
+  for (const voice of scale.bar.voices[index])
+    for (const e of voice.events) {
+      if (e.rest || e.from) continue
+      for (const head of e.heads)
+        for (const id of head.unisons ?? [head.id]) {
+          const name = score.note(id)?.technique
+          if (!name) continue
+          const group = names.get(e.start) ?? new Set<string>()
+          group.add(name)
+          names.set(e.start, group)
+        }
+    }
+  const marks = [...names].sort((a, b) => a[0] - b[0])
+  return (
+    <>
+      {marks.map(([tick, names], i) => {
+        const x = Math.max(4, scale.x(tick) - 5)
+        const right = i + 1 < marks.length ? scale.x(marks[i + 1][0]) - 9 : scale.width - 6
+        const space = Math.max(1, Math.floor((right - x) / 6.6))
+        const label = [...names].join(' / ')
+        const text = Array.from(label)
+        return (
+          <text className="score-technique" x={x} y={y} key={tick} aria-label={label}>
+            {text.length <= space ? label : text.slice(0, space - 1).join('') + '…'}
+          </text>
+        )
+      })}
+    </>
+  )
+}
+
 /** Shared score and print engraving. No editing affordances are included
  * when the renderer is invoked without the optional action handlers. */
 export function Bar({
@@ -380,6 +428,11 @@ export function Bar({
         {number}
         {bar.continuation ? ' continued' : ''}
       </text>
+      {score.staves.map((s, i) =>
+        s.annotationY === undefined ? null : (
+          <Techniques key={s.clef} score={score} scale={scale} index={i} y={s.annotationY} />
+        ),
+      )}
       {score.staves.map((staff, i) => (
         <g key={staff.clef} transform={'translate(0 ' + staff.top + ')'}>
           <StaffLines width={width} />

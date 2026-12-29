@@ -87,10 +87,18 @@ export { run as mediaTask }
  * sources reachable by this print, and leave timeline peak previews behind. */
 export function printSources(song: Song, library: Sources): Sources {
   const selected: Sources = Object.create(null)
-  function include(id?: string) {
-    if (!id || !Object.hasOwn(library, id) || selected[id]) return
+  for (const id of printAssetIds(song)) {
+    if (!Object.hasOwn(library, id)) continue
     const source = library[id]
     selected[id] = source.stream ? { ...source, channels: [] } : source
+  }
+  return selected
+}
+
+export function printAssetIds(song: Song) {
+  const selected = new Set<string>()
+  const include = (id?: string) => {
+    if (id) selected.add(id)
   }
   function instrument(value: Instrument, depth = 0) {
     if (depth > 8) throw new Error('Instrument layers exceed the supported depth.')

@@ -1,6 +1,14 @@
 import type { Effect, Song, Track } from '../model'
 
-const continuouslyAdjustable = new Set(['eq', 'lowpass', 'highpass', 'notch', 'lowShelf', 'highShelf'])
+const continuouslyAdjustable = new Set([
+  'eq',
+  'lowpass',
+  'highpass',
+  'notch',
+  'lowShelf',
+  'highShelf',
+  'vocalTune',
+])
 
 export type MixerMove = {
   id: string
@@ -25,6 +33,7 @@ function trackMove(a: Track, b: Track, changes: MixerMove[]) {
     a.kind !== b.kind ||
     a.clips.length !== b.clips.length ||
     a.instrument !== b.instrument ||
+    a.patch?.pressure !== b.patch?.pressure ||
     a.midiInput !== b.midiInput ||
     a.effects.length !== b.effects.length ||
     a.automation !== b.automation ||
@@ -55,6 +64,8 @@ function trackMove(a: Track, b: Track, changes: MixerMove[]) {
         old.id !== fx.id ||
         old.type !== fx.type ||
         !continuouslyAdjustable.has(fx.type) ||
+        old.stateVersion !== fx.stateVersion ||
+        (fx.type === 'vocalTune' && old.params.follow !== fx.params.follow) ||
         !old.enabled ||
         !fx.enabled ||
         old.wet === 0 ||
@@ -127,6 +138,8 @@ function trackMove(a: Track, b: Track, changes: MixerMove[]) {
 export function mixerMoves(a: Song, b: Song) {
   if (
     a.rate !== b.rate ||
+    a.grooves !== b.grooves ||
+    a.chords !== b.chords ||
     a.tempo !== b.tempo ||
     a.meters !== b.meters ||
     a.picture !== b.picture ||
@@ -162,7 +175,9 @@ export function sameRenderState(a: Song, b: Song): boolean {
       right = y as Record<string, unknown>
     const keys = new Set([...Object.keys(left), ...Object.keys(right)])
     for (const k of keys) {
-      if (k === 'name' || k === 'height' || k === 'icon' || k === 'hidden' || k === 'locked') continue
+      // Technique names are lookup keys for instrument mappings.
+      if (k === 'name' && left.type !== 'key' && left.type !== 'cc' && left.type !== 'channel') continue
+      if (k === 'height' || k === 'icon' || k === 'hidden' || k === 'locked') continue
       // An instrument's numeric color parameter changes the oscillator.
       if (k === 'color' && typeof left[k] !== 'number' && typeof right[k] !== 'number') continue
       if (k === 'notes' && !Array.isArray(left[k]) && !Array.isArray(right[k])) continue
@@ -172,6 +187,8 @@ export function sameRenderState(a: Song, b: Song): boolean {
   }
   return (
     a.rate === b.rate &&
+    equal(a.grooves, b.grooves) &&
+    equal(a.chords, b.chords) &&
     equal(a.tempo, b.tempo) &&
     equal(a.tracks, b.tracks) &&
     equal(a.master, b.master) &&

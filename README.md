@@ -4,11 +4,17 @@
 
 A local-first multitrack studio served as static files. Record dry PCM, arrange imported audio and MIDI, shape instruments and mixes, compare versions and deliver audio or picture. Projects and media stay on the device. The build has no application server, account system, telemetry, remote fonts, remote plug-ins or runtime CDN.
 
-**Separate vocals and accompaniment** · Right-click an audio clip and choose **Separate source → Download & separate**. You can also start in **Analysis**. The browser downloads about 75 MiB from Hugging Face only when requested. Both models stay in memory for this tab and audio processing stays on your device. You can also choose local files.
+**Separate a recording** · In the development build, right-click an audio clip and choose **Separate source**. Two parts estimates vocals and accompaniment. Four parts also isolates drums and bass. Choose **Preview & choose** to hear the estimates before inserting them. The optional downloads are approximately 75 MiB and 150 MiB respectively. Verified models stay in tab memory. See [model sources, costs and limitations](docs/SEPARATION.md).
+
+**Professional workflows** · Choose **Tools** beside Project, or **Ctrl+K → Tools** on a compact screen. Search for a task such as “stems”, “harmony” or “batch”. [The workflow guide](docs/WORKFLOWS.md) covers linked takes, MIDI recall, mixer snapshots, alternate arrangements, album mastering, dialogue, live sets and delivery. Check the dated [test report](docs/TEST_REPORT.md) for the build tested locally. The public beta and the development tree can differ.
 
 **Public beta** · Start with desktop Chrome or Edge. Drop an audio file onto the timeline or add an instrument. Press Space to play or pause. See the [test report](docs/TEST_REPORT.md) for measured coverage and the [feature matrix](docs/FEATURE_MATRIX.md) for known gaps and platform limits.
 
 **Moving a local project to Pages** · In the original studio, choose **Save portable project → Download full history**. Drop the saved `.mixelry` file onto the hosted studio. The two addresses have separate browser libraries. Keep a portable backup before changing browsers or clearing site data.
+
+## Vocal production and browser plug-ins
+
+Open **Tools → Vocal studio** for the live [tuning insert and dry recording workflow](docs/VOCAL_STUDIO.md). The [graphical note editor](docs/VOCAL_EDITING.md) supports pitch and timing edits you can reopen from the original. [Backing vocals](docs/VOCAL_BACKING.md) generates harmonies and doubles and aligns another performance. [WebCLAP plug-ins](docs/WEBCLAP.md) renders browser-format audio effects and instruments on selected clips and provides the standalone Vocal tune plug-in. The opt-in [Windows VST3 lab](docs/VST3_LAB.md) verifies one third-party effect against an exact developer kit. Other VST binaries and live VST racks remain unsupported.
 
 ## Run on Windows
 
@@ -34,6 +40,8 @@ npm run preview
 The development server defaults to [port 5173](http://127.0.0.1:5173/), and Vite preview uses [port 4173](http://127.0.0.1:4173/). Each port is a separate origin with its own project library. Do not open index.html directly as a file. Use HTTPS for deployed recording, workers and storage. The installable offline shell is available from a production build.
 
 ## Verify
+
+The browser build uses checked-in first-party Wasm modules. **npm run test:vocal** tests the tuning engine, edit plans, backing parts, state, plug-in ABI and render alignment. Use **npm run dsp:check** with Clang and LLD 21.1.1 to verify the compiled bytes. **npm run dsp:build** regenerates them and creates the downloadable plug-in in artifacts/vocal/plugins. See [the DSP report](docs/VOCAL_DSP.md) and [WebCLAP verification](docs/WEBCLAP.md#reproduce-the-checks) for target details.
 
 ```powershell
 ffmpeg -version
@@ -85,6 +93,8 @@ If interrupted, reopen the same origin and use **Project → Recovery**. Restore
 Desktop Chrome and Edge on Windows are the primary targets. Firefox is exercised with its Playwright build. Windows Playwright WebKit can edit and render offline but has no AudioContext in this environment. It is not a test of Safari or Apple Silicon. Optional devices and codecs have additional checks in the studio. See the [capability table](docs/TEST_REPORT.md).
 
 Supported interchange includes PCM WAV/BWF and AIFF, FLAC, MP3, Ogg, WebM audio, AAC/M4A where available, MIDI type 0/1, and selected SF2/SFZ mappings. AIFF compression, arbitrary containers, encrypted content, proprietary session formats, desktop plug-ins and ASIO drivers have no general compatibility guarantee. See [audio and picture](docs/MEDIA.md), [instrument packs](docs/PACKS.md), [score](docs/SCORE.md) and [optional source separation](docs/SEPARATION.md). The optional download and manual file picker both verify the supported models locally.
+
+For editable cross-studio transfers, check [DAWproject](docs/DAWPROJECT.md) or [the AAF audio import profile](docs/AAF.md) before choosing a format. [Portable prints](docs/PORTABLE_PRINT.md) include approved audio for a recipient missing a device. [Spatial export](docs/SPATIAL.md) documents the verified speaker layouts and ADM profile. [Game asset delivery](docs/GAME_ASSETS.md) describes stable identifiers, loop metadata and verifying an update.
 
 ## Development map
 

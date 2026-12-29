@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { Activity, Keyboard, Mic, Search } from 'lucide-react'
 import guide from '../../docs/GUIDE.md?raw'
+import workflowGuide from '../../docs/WORKFLOWS.md?raw'
 import { Btn, Dialog, type Props } from './common'
 
-const chapters = guide
-  .split(/^## /m)
-  .slice(1)
+const chapters = [guide, workflowGuide]
+  .flatMap((book) => book.split(/^## /m).slice(1))
   .map((text) => {
     const [title, ...lines] = text.split(/\r?\n/)
-    return { title, lines }
+    const sections: string[][] = []
+    for (const line of lines) {
+      if (!line.trim()) continue
+      if (line.startsWith('### ') || !sections.length) sections.push([])
+      sections.at(-1)!.push(line)
+    }
+    return { title, sections }
   })
 function prose(text: string) {
   return text
@@ -19,7 +25,19 @@ function prose(text: string) {
 export function Help({ u }: Props) {
   const [query, setQuery] = useState(''),
     [chapter, setChapter] = useState(0)
-  const all = chapters.filter((_, i) => query.trim() || i === chapter)
+  const search = query.toLowerCase().trim()
+  const all = chapters.flatMap(({ title, sections }, i) => {
+    if (!search && i !== chapter) return []
+    const matching = sections
+      .filter(
+        (lines) =>
+          !search ||
+          title.toLowerCase().includes(search) ||
+          lines.some((line) => line.toLowerCase().includes(search)),
+      )
+      .flat()
+    return matching.length ? [{ title, matching }] : []
+  })
   return (
     <Dialog u={u} title="Studio guide" wide>
       <div className="flex wrap">
@@ -50,15 +68,8 @@ export function Help({ u }: Props) {
         </select>
       </div>
       <article className="guide" key={chapter + query}>
-        {all.map(({ title, lines }) => {
-          const matching = lines.filter(
-            (line) =>
-              line.trim() &&
-              (!query ||
-                line.toLowerCase().includes(query.toLowerCase()) ||
-                title.toLowerCase().includes(query.toLowerCase())),
-          )
-          if (!matching.length) return null
+        {!all.length && <p role="status">No matching sections. Try another term or browse Studio tools.</p>}
+        {all.map(({ title, matching }) => {
           return (
             <section key={title}>
               <h2>{title}</h2>
@@ -81,6 +92,9 @@ export function Help({ u }: Props) {
         })}
       </article>
       <div className="flex wrap">
+        <Btn title="Studio tools" onClick={() => u.open('tools')}>
+          Studio tools
+        </Btn>
         <Btn title="Recording input" onClick={() => u.open('input')}>
           <Mic />
           Recording input

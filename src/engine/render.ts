@@ -12,6 +12,7 @@ import { ModulationMatrix } from './modulation'
 import { expandMidiRoutes } from './midi-route'
 import { LiveMidi } from './midi-live'
 import { CueSend } from './cue'
+import type { CueBus } from './protocol'
 import type { ChannelWindow } from './observe'
 import type { WriteSession } from './write-monitor'
 
@@ -19,6 +20,7 @@ export { tailFrames, tailSamples, endFrame, routing } from './graph'
 export { BLOCK } from './rack'
 export type Meters = Record<string, [number, number]>
 export type TapSink = (left: Float64Array, right: Float64Array, size: number, frame: number) => void
+type PrintTap = { track: Strip; sink: TapSink; line?: Align; aligned?: Scratch; next?: PrintTap }
 const EMPTY = new Float32Array(0)
 const FLOAT_MAX = 3.4028234663852886e38
 
@@ -118,6 +120,7 @@ class Path {
 
 class Strip extends Scratch {
   cue?: CueSend
+  cueB?: CueSend
   observer?: ChannelWindow
   readonly routes: Path[] = []
   readonly track: Track
@@ -232,7 +235,16 @@ class Strip extends Scratch {
     }
     this.midi?.connect(all, this.allowed, this.audible)
     if (this.modulation) this.inputLatency = this.modulation.prepare(all, this.inputLatency)
-    this.rack = new Rack(t.effects, t.automation, all, rate, this.tempo, this.inputLatency, sources)
+    this.rack = new Rack(
+      t.effects,
+      t.automation,
+      all,
+      rate,
+      this.tempo,
+      this.inputLatency,
+      sources,
+      song.chords,
+    )
     this.modulation?.connect(all, this.rack)
     this.inputLatency = this.rack.input
     this.latency = this.inputLatency + this.rack.latency
@@ -310,6 +322,7 @@ class Strip extends Scratch {
     this.sourceLine?.reset()
     this.rack.reset()
     this.cue?.reset()
+    this.cueB?.reset()
     this.modulation?.reset()
     this.midi?.panic()
   }
@@ -382,6 +395,7 @@ class Strip extends Scratch {
     this.sourceLine?.inherit(previous.sourceLine)
     this.rack.inherit(previous.rack, handoff)
     this.cue?.inherit(previous.cue)
+    this.cueB?.inherit(previous.cueB)
     if (previous.modulation) this.modulation?.inherit(previous.modulation, handoff)
     if (previous.midi && !this.muted && !previous.muted && compatibleRoutes)
       this.midi?.inherit(previous.midi, sourceFrame)
@@ -449,6 +463,7 @@ class Strip extends Scratch {
     this.rack.process(this, n, frame, step, loop)
     this.observer?.push(this.l, this.r, n)
     this.cue?.before(this, n)
+    this.cueB?.before(this, n)
     const time = wrap(frame - this.latency * step, loop)
     const paths = this.routes
     for (let i = 0; i < paths.length; i++) if (paths[i].pre) paths[i].send(this, n, time, step)
@@ -520,6 +535,8 @@ class Strip extends Scratch {
     this.peakR = peakR
     this.cue?.after(this, n)
     if (this.cue?.retired) this.cue = undefined
+    this.cueB?.after(this, n)
+    if (this.cueB?.retired) this.cueB = undefined
     if (invalidState) this.rack.reset()
     for (let i = 0; i < paths.length; i++) if (!paths[i].pre) paths[i].send(this, n, time, step)
   }
@@ -544,7 +561,8 @@ export class Renderer {
   private observed?: Strip
   private tapLine?: Align
   private aux?: Scratch
-  private print?: { track: Strip; sink: TapSink; line?: Align; aligned?: Scratch }
+  private auxB?: Scratch
+  private print?: PrintTap
   private anchor = 0
   private samples = 0
   private prime = 0
@@ -689,20 +707,24 @@ export class Renderer {
   get midiOverflows() {
     return this.liveMidi?.faults ?? 0
   }
-  configureCue(mix?: CueMix, ramp = 0) {
-    if (mix) this.aux ??= new Scratch()
+  configureCue(mix?: CueMix, ramp = 0, bus: CueBus = 'a') {
+    const key = bus === 'a' ? 'cue' : 'cueB'
+    const sum = bus === 'a' ? 'aux' : 'auxB'
+    if (!mix && !this[sum]) return
+    if (mix) this[sum] ??= new Scratch()
+    const scratch = this[sum]
     for (const channel of this.strips) {
       const id = channel.track.id
       const value = mix && Object.hasOwn(mix.tracks, id) ? mix.tracks[id] : undefined
-      if (!value || !this.aux || !channel.audible || channel.muted) {
-        if (!value && mix && ramp && channel.cue) channel.cue.remove(ramp)
-        else channel.cue = undefined
+      if (!value || !scratch || !channel.audible || channel.muted) {
+        if (!value && mix && ramp && channel[key]) channel[key].remove(ramp)
+        else channel[key] = undefined
         continue
       }
-      if (channel.cue) channel.cue.set(value.db, value.pre, ramp)
-      else channel.cue = new CueSend(this.aux, this.latency - channel.latency, value.db, value.pre, ramp)
+      if (channel[key]) channel[key].set(value.db, value.pre, ramp)
+      else channel[key] = new CueSend(scratch, this.latency - channel.latency, value.db, value.pre, ramp)
     }
-    if (!mix) this.aux = undefined
+    if (!mix) this[sum] = undefined
   }
   /** Prime a scheduled graph before its boundary, after all required
    * source pages arrive. This consumes no output or arrangement frames. */
@@ -751,14 +773,27 @@ export class Renderer {
   /** Live recording tap independent of the selected monitoring bus. Input
    * has not yet passed through the deck's click, comparison or monitor. */
   capture(id?: string, sink?: TapSink) {
-    if (!id || !sink) {
-      this.print = undefined
-      return
-    }
+    this.print = id && sink ? this.makeTap(id, sink) : undefined
+  }
+  private makeTap(id: string, sink: TapSink): PrintTap {
     const track = this.map.get(id)
     if (!track) throw new Error('The recording source no longer exists.')
     const wait = this.latency - track.latency
-    this.print = wait > 0 ? { track, sink, line: new Align(wait), aligned: new Scratch() } : { track, sink }
+    return wait > 0 ? { track, sink, line: new Align(wait), aligned: new Scratch() } : { track, sink }
+  }
+  /** An offline pass can sample several compensated strips in one graph.
+   * Build the complete chain before activation. Ordinary stereo rendering
+   * has no tap nodes, extra buffers or traversal. */
+  captureMany(sinks: ReadonlyMap<string, TapSink>) {
+    if (this.samples || this.prime !== this.latency) throw Error('Choose print taps before rendering.')
+    let first: PrintTap | undefined, last: PrintTap | undefined
+    for (const [id, sink] of sinks) {
+      const tap = this.makeTap(id, sink)
+      if (last) last.next = tap
+      else first = tap
+      last = tap
+    }
+    this.print = first
   }
   seek(frame: number, preserveTail = false) {
     if (!Number.isFinite(frame)) throw new Error('Invalid transport position')
@@ -772,7 +807,7 @@ export class Renderer {
       this.liveMidi?.reset()
       for (let i = 0; i < this.strips.length; i++) this.strips[i].reset()
       this.tapLine?.reset()
-      this.print?.line?.reset()
+      for (let tap = this.print; tap; tap = tap.next) tap.line?.reset()
       this.prime = this.latency
     }
   }
@@ -968,6 +1003,18 @@ export class Renderer {
   /** Call at UI meter cadence. Keys are track IDs for post-fader peaks,
    * pre:<track ID> for post-insert pre-fader peaks and gr:<effect ID> for
    * current gain reduction in dB. */
+  vocalMeters(out: Meters) {
+    for (const strip of this.strips) {
+      if (strip.muted) continue
+      for (const [id, member] of strip.rack.members) {
+        const v = member.dsp.vocal
+        if (v) {
+          out['vocal:' + id] = [v.hz, v.cents]
+          out['voicing:' + id] = [v.confidence, member.dsp.mask ?? 0]
+        }
+      }
+    }
+  }
   meters(): Meters {
     const out: Meters = Object.create(null)
     for (const strip of this.strips) {
@@ -990,6 +1037,8 @@ export class Renderer {
     prepare = false,
     cueL?: Float32Array,
     cueR?: Float32Array,
+    cueBL?: Float32Array,
+    cueBR?: Float32Array,
   ): void {
     if (offset < 0 || length < 0 || offset + length > Math.min(left.length, right.length))
       throw new RangeError('Invalid stereo render range')
@@ -1017,6 +1066,10 @@ export class Renderer {
         this.aux.l.fill(0, 0, n)
         this.aux.r.fill(0, 0, n)
       }
+      if (this.auxB) {
+        this.auxB.l.fill(0, 0, n)
+        this.auxB.r.fill(0, 0, n)
+      }
       for (let i = 0; i < strips.length; i++) {
         strips[i].l.fill(0, 0, n)
         strips[i].r.fill(0, 0, n)
@@ -1029,11 +1082,12 @@ export class Renderer {
         if (this.handoff.done) this.handoff = undefined
       }
       if (this.print && !preview) {
-        const tap = this.print
-        if (tap.line) tap.line.run(tap.track, tap.aligned!, n)
-        if (!priming && !prepare) {
-          const output = tap.aligned ?? tap.track
-          tap.sink(output.l, output.r, n, this.frame)
+        for (let tap: PrintTap | undefined = this.print; tap; tap = tap.next) {
+          if (tap.line) tap.line.run(tap.track, tap.aligned!, n)
+          if (!priming && !prepare) {
+            const output = tap.aligned ?? tap.track
+            tap.sink(output.l, output.r, n, this.frame)
+          }
         }
       }
       this.tapLine?.run(this.bus, this.bus, n)
@@ -1047,6 +1101,12 @@ export class Renderer {
         for (let j = 0; j < n; j++) {
           cueL[offset + j] = this.aux.l[j]
           cueR[offset + j] = this.aux.r[j]
+        }
+      }
+      if (this.auxB && cueBL && cueBR) {
+        for (let j = 0; j < n; j++) {
+          cueBL[offset + j] = this.auxB.l[j]
+          cueBR[offset + j] = this.auxB.r[j]
         }
       }
       for (let j = 0; j < n; j++) {

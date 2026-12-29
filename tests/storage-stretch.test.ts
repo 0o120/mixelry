@@ -76,6 +76,30 @@ function fixture() {
   return { root, printed, other, clip, source, project, blobs }
 }
 
+test('portable clips keep transposition, formant and pitch points and reject malformed clip timing', async () => {
+  const { project, blobs, clip, source } = fixture()
+  source.pitch = {
+    semitones: -4.25,
+    formant: 0,
+    points: [
+      { at: 0.25, semitones: -4 },
+      { at: 0.75, semitones: 7.12 },
+    ],
+  }
+  const result = await unpackProject(await packProject(project, blobs, false))
+  assert.deepEqual(head(result.project).song.tracks[0].clips[0], clip)
+  source.pitch.semitones = 30
+  assert.throws(() => validateProject(project), /stretch pitch/)
+  source.pitch.semitones = 1
+  source.pitch.points![1].at = 0.25
+  assert.throws(() => validateProject(project), /stretch pitch point/)
+  delete source.pitch
+  for (const invalid of [0, -1, Number.MAX_VALUE]) {
+    clip.linkedStretch = invalid
+    assert.throws(() => validateProject(project), /linked stretch/)
+  }
+})
+
 function phaseFixture(rate: number, length: number, frames: number, phase?: number) {
   const original = audio(8192, 3, rate)
   const printed = audio(frames, 1, rate)

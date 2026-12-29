@@ -302,11 +302,10 @@ export async function load({ id, previous, journalId, allowMissing }: Load): Pro
   return { project, ...(await loadBlobs(project, !!allowMissing)), base: catalog?.current }
 }
 
-/** Stage an imported document under a fresh ID. This leaves the catalog and
+/** Stage an imported document with its preallocated fresh ID. This leaves the catalog and
  * all open sessions untouched until the entire collection can be published. */
 export async function stageCopy(project: Project, token: string, job: Job = {}): Promise<Catalog> {
   const { revisions, ...header } = project
-  header.id = crypto.randomUUID()
   const staged = await stagePatch(
     {
       header,

@@ -37,7 +37,7 @@ Each format passed at these rates in mono and stereo on Windows Chrome 150.0.787
 | --- | --- | --- |
 | WAV / BWF | 44.1, 48, 88.2, 96 | 16/24-bit PCM or float32, automatic RF64 promotion before RIFF overflow. Reads common 8/16/24/32-bit PCM and float32/64 WAV, including ordinary extensible layouts. |
 | AIFF | 44.1, 48, 88.2, 96 | 16/24-bit big-endian PCM. Also reads common uncompressed AIFC variants. |
-| FLAC | 44.1, 48, 88.2, 96 | libFLAC 16/24-bit encoder. Local [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) decoder with header and frame CRC validation. |
+| FLAC | 44.1, 48, 88.2, 96 | libFLAC 16/24-bit encoder. Local [RFC 9639](https://www.rfc-editor.org/rfc/rfc9639.html) decoder with header and frame CRC validation. The importer accepts trailing zero bytes after all declared samples have decoded and keeps the original file intact. |
 | MP3 | 44.1, 48 | LAME CBR output at 128, 160, 192, 224, 256 or 320 kbps. CBR and VBR input, Xing/Info delay and final padding. The bundled mpg123 decoder is preferred for consistent samples across browsers. WebCodecs handles MP3 when Wasm is absent. |
 | Ogg Vorbis | 44.1, 48, 88.2, 96 | libvorbis VBR output and browser-dependent input |
 | Ogg Opus | 48 | WebCodecs with [final granule correction](https://www.rfc-editor.org/rfc/rfc7845.html) |

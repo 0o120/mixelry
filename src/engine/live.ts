@@ -1,4 +1,6 @@
 import type { CueMix, PCM, Song, Sources } from '../model'
+import { VOCAL, type VoiceMonitor } from '../vocal/settings'
+import { vocalLatency } from '../vocal/dsp/kernel'
 import { RATE } from '../model'
 import { endFrame, routing } from './graph'
 import { effectActive, oversampleFactor } from './effect-core'
@@ -8,6 +10,7 @@ import {
   MAX_INPUT_CHANNELS,
   PROCESSOR,
   type Audition,
+  type CueBus,
   type FeederControl,
   type Recorded,
   type Report,
@@ -27,6 +30,7 @@ import type { WindowListener } from './observe'
 import { sameTargets, validateWrite, type WriteMonitorEntry } from './write-monitor'
 export type { WriteMonitorEntry } from './write-monitor'
 export type { ScrubOptions } from './scrub'
+export type { CueBus } from './protocol'
 export { MAX_INPUT_CHANNELS } from './protocol'
 
 function completion<T>() {
@@ -49,7 +53,7 @@ type Preview = {
   sent: boolean
   waiting: boolean
   closing: boolean
-  cue: boolean
+  cue?: CueBus
   start: ReturnType<typeof completion<void>>
   end: ReturnType<typeof completion<number>>
   error?: Error
@@ -168,7 +172,13 @@ export class Transport {
   private cueNode?: GainNode
   private cueMonitor?: GainNode
   private cueSink?: MediaStreamAudioDestinationNode
+  private cueBNode?: GainNode
+  private cueBMonitor?: GainNode
+  private cueBSink?: MediaStreamAudioDestinationNode
   private cueActive = false
+  private cueBus: CueBus = 'a'
+  private listenIntent = 0
+  private measurement?: AbortController
   private feeder?: Worker
   private reference: Song | null = null
   private referenceToken = 0
@@ -219,6 +229,10 @@ export class Transport {
   private waiting = false
   private metronome = false
   private monitoring = false
+  private tuningRateWarning = false
+  private voiceMonitor?: VoiceMonitor
+  private monitorToken = 0
+  onmonitorfailed?: () => void
   private take?: Session
   private ring?: CaptureRing
   private drain?: Promise<Recorded>
@@ -243,6 +257,12 @@ export class Transport {
   }
   get cueOutput(): AudioNode | null {
     return this.cueNode ?? null
+  }
+  get cueBOutput(): AudioNode | null {
+    return this.cueBNode ?? null
+  }
+  get auditionedCue(): CueBus | undefined {
+    return this.cueActive ? this.cueBus : undefined
   }
   /** One replaceable stereo post-insert, pre-fader spectrum tap. No device
    * is started by subscribing. Arrays are caller-owned snapshots. */
@@ -379,11 +399,18 @@ export class Transport {
   private async load(context: AudioContext) {
     if (!context.audioWorklet)
       throw new Error('AudioWorklet needs a secure browser context. Use HTTPS or a local development server.')
+    const needsTuneWarmup =
+      !!this.song &&
+      [this.song.master, ...this.song.tracks].some((track) =>
+        track.effects.some((effect) => effect.type === VOCAL && effectActive(track, effect)),
+      )
     const large =
+      needsTuneWarmup ||
       (this.song?.tracks.length ?? 0) >= 48 ||
       (this.song?.tracks.reduce((count, track) => count + track.effects.filter((e) => e.enabled).length, 0) ??
         0) >= 96
-    // A large cold graph can otherwise spend its initial callback budget
+    // Cold graphs, including the first pitch detector and compensated
+    // vocal path, can otherwise spend their initial callback budget
     // deserializing the plan and tiering up loops. Warm under suspension,
     // before playback or capture can begin. No existing context is stopped.
     if (large) await context.suspend()
@@ -392,8 +419,8 @@ export class Transport {
     if (this.ctx !== context) return
     const node = new AudioWorkletNode(context, PROCESSOR, {
       numberOfInputs: 1,
-      numberOfOutputs: 2,
-      outputChannelCount: [2, 2],
+      numberOfOutputs: 3,
+      outputChannelCount: [2, 2, 2],
       channelCountMode: 'max',
       channelInterpretation: 'discrete',
     })
@@ -428,7 +455,12 @@ export class Transport {
     this.impulseBanks.clear()
     if (this.song) this.plan(this.song, this.sources)
     if (this.observer) this.post({ op: 'observe', id: this.observer.id, token: this.observer.token })
-    this.post({ op: 'monitor', enabled: this.monitoring })
+    this.post({
+      op: 'monitor',
+      enabled: this.monitoring,
+      voice: this.voiceMonitor,
+      token: ++this.monitorToken,
+    })
     if (this.stream) this.connectInput()
     this.mainMonitor = context.createGain()
     this.cueNode = context.createGain()
@@ -439,6 +471,7 @@ export class Transport {
     this.mainMonitor.connect(context.destination)
     this.cueNode.connect(this.cueMonitor)
     this.cueMonitor.connect(context.destination)
+    if (this.song?.cueB) this.ensureCueB()
     this.restartClock()
     if (large) {
       await new Promise<void>((resolve) => {
@@ -447,7 +480,7 @@ export class Transport {
           clearTimeout(timeout)
           resolve()
         }
-        this.post({ op: 'warm' })
+        this.post({ op: 'warm', vocal: needsTuneWarmup })
       })
       this.ready = undefined
       if (this.ctx === context) await context.resume()
@@ -509,6 +542,7 @@ export class Transport {
     this.flushPlan()
   }
   private disconnect() {
+    this.measurement?.abort()
     this.writing = undefined
     this.diagnostics.inputChannels = this.diagnostics.inputSteadyFrames = 0
     this.diagnostics.inputPeaks.fill(0)
@@ -534,9 +568,14 @@ export class Transport {
     this.feeder?.terminate()
     this.feeder = undefined
     this.releaseCueStream()
+    this.releaseCueStream('b')
     this.mainMonitor?.disconnect()
     this.cueMonitor?.disconnect()
     this.cueNode?.disconnect()
+    this.cueBMonitor?.disconnect()
+    this.cueBNode?.disconnect()
+    this.cueBMonitor = this.cueBNode = undefined
+    this.listenIntent++
     this.mainMonitor = this.cueMonitor = this.cueNode = undefined
     this.cueActive = false
     this.source?.disconnect()
@@ -565,6 +604,8 @@ export class Transport {
     this.referenceToken = 0
     this.referenceWaiting = false
     this.monitoring = false
+    this.voiceMonitor = undefined
+    this.monitorToken++
     this.loaded.clear()
     this.kernels.clear()
     this.impulseBanks.clear()
@@ -576,29 +617,84 @@ export class Transport {
     this.latency = mode === 'tracking' ? 'interactive' : 'playback'
     if (this.ctx) await this.close()
   }
+  private ensureCueB() {
+    const ctx = this.ctx,
+      node = this.node
+    if (!ctx || !node || this.cueBNode) return
+    const outlet = ctx.createGain(),
+      monitor = ctx.createGain()
+    monitor.gain.value = 0
+    node.connect(outlet, 2)
+    outlet.connect(monitor)
+    monitor.connect(ctx.destination)
+    this.cueBNode = outlet
+    this.cueBMonitor = monitor
+  }
+  async measureCueBridge(signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    if (this.measurement) throw Error('An internal measurement is already running.')
+    const check = () => {
+      if (this.playing || this.recording || this.scrubbing || this.stream || this.cueSink || this.cueBSink)
+        throw Error('Stop playback and disconnect live inputs and separate outputs before measuring.')
+    }
+    check()
+    const control = new AbortController()
+    this.measurement = control
+    const abort = () => control.abort()
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      await this.resume()
+      const { measureBridge } = await import('./cue-delay')
+      control.signal.throwIfAborted()
+      check()
+      const result = await measureBridge(this.ctx!, control.signal)
+      check()
+      return result
+    } finally {
+      signal?.removeEventListener('abort', abort)
+      if (this.measurement === control) this.measurement = undefined
+    }
+  }
+  private reconcileCues(song: Song) {
+    if (song.cueB) this.ensureCueB()
+    if (!song.cue) this.releaseCueStream()
+    if (!song.cueB) this.releaseCueStream('b')
+    if (this.cueActive && !(this.cueBus === 'a' ? song.cue : song.cueB)) this.crossfadeMonitor(false)
+  }
   /** Expose only a browser-local destination. Routing to a second physical
    * device requires a separate, supported sink and a user gesture. */
-  async cueStream() {
-    if (!this.song?.cue) throw new Error('Create a cue mix first.')
+  async cueStream(bus: CueBus = 'a') {
+    this.measurement?.abort()
+    const key = bus === 'a' ? 'cue' : 'cueB'
+    if (!this.song?.[key]) throw new Error('Create a cue mix first.')
     await this.resume()
-    if (this.cueSink?.stream.active) return this.cueSink.stream
-    this.releaseCueStream()
-    this.cueSink = this.ctx!.createMediaStreamDestination()
-    this.cueNode!.connect(this.cueSink)
-    return this.cueSink.stream
+    if (!this.song?.[key] || !this.ctx) throw new Error('The cue mix was closed.')
+    const sink = bus === 'a' ? 'cueSink' : 'cueBSink'
+    const held = this[sink]
+    if (held?.stream.active) return held.stream
+    this.releaseCueStream(bus)
+    if (bus === 'b') this.ensureCueB()
+    const node = bus === 'a' ? this.cueNode : this.cueBNode
+    if (!node) throw new Error('The cue output is unavailable.')
+    const target = this.ctx.createMediaStreamDestination()
+    node.connect(target)
+    this[sink] = target
+    return target.stream
   }
-  releaseCueStream() {
-    const output = this.cueSink
+  releaseCueStream(bus: CueBus = 'a') {
+    const sink = bus === 'a' ? 'cueSink' : 'cueBSink'
+    const output = this[sink]
     if (!output) return
-    this.cueNode?.disconnect(output)
+    const node = bus === 'a' ? this.cueNode : this.cueBNode
+    node?.disconnect(output)
     for (const track of output.stream.getTracks()) track.stop()
-    this.cueSink = undefined
+    this[sink] = undefined
   }
-  setCueMix(cue?: CueMix) {
+  setCueMix(cue?: CueMix, bus: CueBus = 'a') {
     if (!this.song) throw new Error('Open a project first.')
-    this.update({ ...this.song, cue }, this.sources)
+    this.update({ ...this.song, [bus === 'a' ? 'cue' : 'cueB']: cue }, this.sources)
   }
-  private crossfadeMonitor(cue: boolean) {
+  private crossfadeMonitor(cue: boolean, bus: CueBus = 'a') {
     if (!this.ctx || !this.mainMonitor || !this.cueMonitor) return
     const now = this.ctx.currentTime
     function ramp(param: AudioParam, target: number) {
@@ -608,14 +704,21 @@ export class Transport {
       param.linearRampToValueAtTime(target, now + 0.008)
     }
     ramp(this.mainMonitor.gain, cue ? 0 : 1)
-    ramp(this.cueMonitor.gain, cue ? 1 : 0)
+    ramp(this.cueMonitor.gain, cue && bus === 'a' ? 1 : 0)
+    if (this.cueBMonitor) ramp(this.cueBMonitor.gain, cue && bus === 'b' ? 1 : 0)
     this.cueActive = cue
+    this.cueBus = bus
   }
-  async auditionCue(enabled: boolean) {
+  async auditionCue(enabled: boolean, bus: CueBus = 'a') {
     if (this.preview) throw new Error('Finish audible scrubbing before switching monitors.')
-    if (enabled && !this.song?.cue) throw new Error('Create a cue mix first.')
+    const key = bus === 'a' ? 'cue' : 'cueB'
+    const ticket = ++this.listenIntent
+    if (enabled && !this.song?.[key]) throw new Error('Create a cue mix first.')
     if (enabled) await this.resume()
-    this.crossfadeMonitor(enabled)
+    if (ticket !== this.listenIntent || this.preview) return
+    if (enabled && !this.song?.[key]) throw new Error('The cue mix was closed.')
+    if (enabled && bus === 'b') this.ensureCueB()
+    this.crossfadeMonitor(enabled, bus)
   }
   /** Explicit tracking override. The saved song and offline render retain
    * their original parameters. The host can present these changes first. */
@@ -658,6 +761,15 @@ export class Transport {
   }
   private prepare(song: Song, sources: Sources, removeUnused: boolean) {
     const fresh: SourceMap = Object.create(null)
+    const deviceRate = this.ctx?.sampleRate ?? RATE
+    if (!vocalLatency(deviceRate)) {
+      const unsupported = [...song.tracks, song.master].some((t) =>
+        t.effects.some((e) => e.type === VOCAL && effectActive(t, e)),
+      )
+      if (unsupported && !this.tuningRateWarning)
+        this.onerror?.('Vocal tune is bypassed at this device rate. Choose 32–96 kHz for corrected playback.')
+      this.tuningRateWarning = unsupported
+    } else this.tuningRateWarning = false
     const remove: string[] = []
     const kernels: Kernel[] = []
     const required = new Set<string>()
@@ -803,14 +915,15 @@ export class Transport {
       const moves = mixerMoves(this.sent.song, song)
       if (moves) {
         const cue = this.sent.song.cue !== song.cue ? (song.cue ?? null) : undefined
+        const cueB = this.sent.song.cueB !== song.cueB ? (song.cueB ?? null) : undefined
         this.dirty = false
         this.sent = { song, sources }
-        if (moves.length || cue !== undefined) {
+        if (moves.length || cue !== undefined || cueB !== undefined) {
           this.inFlight = ++this.sequence
           const end = moves.some((m) => m.effects)
             ? endFrame(this.forTracking(song), sources, this.ctx?.sampleRate ?? song.rate)
             : undefined
-          this.post({ op: 'mix', serial: this.inFlight, moves, cue, end })
+          this.post({ op: 'mix', serial: this.inFlight, moves, cue, cueB, end })
           this.diagnostics.mixerBatches++
         }
         return
@@ -895,10 +1008,7 @@ export class Transport {
       return
     }
     routing(song)
-    if (!song.cue) {
-      if (this.cueActive) this.crossfadeMonitor(false)
-      this.releaseCueStream()
-    }
+    this.reconcileCues(song)
     const preview = options?.stretchPreview
     // A temporary reader is never a scalar mixer edit. Keep the selection
     // out of Song so persisted clip properties cannot enable it.
@@ -920,7 +1030,7 @@ export class Transport {
       this.flushPlan(false)
     }
   }
-  compare(song: Song | null, sources: Sources, mode: Audition = 'a', gainDb = 0) {
+  compare(song: Song | null, sources: Sources, mode: Audition = 'a', gainDb = 0, vocalEdit = false) {
     this.writeMonitor([])
     if (this.preview) throw new Error('Finish audible scrubbing before comparing versions.')
     if (this.take) throw new Error('Finish recording before comparing versions.')
@@ -928,6 +1038,20 @@ export class Transport {
     if (!this.node) throw new Error('Resume audio before comparing versions.')
     this.flushPlan()
     this.cancelSchedule()
+    if (vocalEdit && this.reference && song) {
+      const moves = mixerMoves(this.reference, song)
+      // An audition can have a different insert from the main graph.
+      // Send scalar changes only to the matching comparison renderer.
+      if (
+        moves?.length &&
+        moves.every((m) => m.effects?.length && m.effects.every((e) => e.type === 'vocalTune'))
+      ) {
+        this.reference = song
+        this.post({ op: 'referenceMix', moves, mode, gainDb })
+        this.diagnostics.mixerBatches++
+        return
+      }
+    }
     this.reference = song
     const token = (this.referenceToken = ++this.sequence)
     const same = !!(this.song && song && sameRenderState(this.song, song))
@@ -1062,7 +1186,7 @@ export class Transport {
       waiting: true,
       sent: false,
       closing: false,
-      cue: this.cueActive,
+      cue: this.auditionedCue,
       start: completion<void>(),
       end: completion<number>(),
     }
@@ -1092,6 +1216,7 @@ export class Transport {
   /** Dry audio-clip preview with an independent signed cursor. The
    * scrubbing flag is set before awaiting context activation. */
   async beginScrub(frame: number, rate = 1, options: ScrubOptions = {}): Promise<void> {
+    this.measurement?.abort()
     const state = this.startPreview(frame, rate, options)
     await state.start.promise
   }
@@ -1181,7 +1306,7 @@ export class Transport {
     } else state.start.resolve()
     state.end.resolve(this.cursor)
     if (!detached && this.node) {
-      if (state.cue && this.song?.cue) this.crossfadeMonitor(true)
+      if (state.cue && this.song?.[state.cue === 'a' ? 'cue' : 'cueB']) this.crossfadeMonitor(true, state.cue)
       if (this.dirty) this.flushPlan()
       else if (this.feeder) this.prune()
     }
@@ -1242,6 +1367,7 @@ export class Transport {
     return this.projected(this.ctx.currentTime)
   }
   async play(frame = this.frame(), options: { continuous?: boolean; until?: number } = {}) {
+    this.measurement?.abort()
     this.writeMonitor([])
     const intent = ++this.playIntent
     if (this.preview) await this.endScrub()
@@ -1349,6 +1475,7 @@ export class Transport {
     this.restartClock()
   }
   async input(stream: MediaStream | null, monitor = false) {
+    if (stream) this.measurement?.abort()
     if (this.preview && stream) throw new Error('Finish audible scrubbing before changing inputs.')
     if (this.take && stream) throw new Error('Finish the take before changing inputs.')
     if (this.take && !this.take.busId && !this.drain) {
@@ -1367,9 +1494,15 @@ export class Transport {
     this.monitor(!!stream && monitor)
     this.connectInput()
   }
-  monitor(enabled: boolean) {
+  monitor(enabled: boolean, voice?: VoiceMonitor) {
     this.monitoring = !!this.stream && enabled
-    this.post({ op: 'monitor', enabled: this.monitoring })
+    this.voiceMonitor = this.monitoring ? voice : undefined
+    this.post({
+      op: 'monitor',
+      enabled: this.monitoring,
+      voice: this.voiceMonitor,
+      token: ++this.monitorToken,
+    })
   }
   async record(
     frame: number,
@@ -1385,6 +1518,7 @@ export class Transport {
     } = {},
   ) {
     options.signal?.throwIfAborted()
+    this.measurement?.abort()
     this.writeMonitor([])
     if (this.preview) throw new Error('Finish audible scrubbing before recording.')
     if (this.take) throw new Error('A take is already in progress.')
@@ -1771,10 +1905,7 @@ export class Transport {
           this.stretchPreview = undefined
           this.sources = next.sources
           this.sent = { song: next.song, sources: next.sources }
-          if (!next.song.cue) {
-            if (this.cueActive) this.crossfadeMonitor(false)
-            this.releaseCueStream()
-          }
+          this.reconcileCues(next.song)
           next.resolve(report.frame)
         }
         this.prune()
@@ -1802,6 +1933,15 @@ export class Transport {
               ' channels. Finishing the available take.',
           )
         }
+        break
+      case 'monitorFailed':
+        if (report.token !== this.monitorToken) break
+        this.monitoring = false
+        this.voiceMonitor = undefined
+        this.onmonitorfailed?.()
+        this.onerror?.(
+          'Vocal monitoring stopped. Check the input channel and audio rate. Dry recording is independent.',
+        )
         break
       case 'error':
         if (report.media && this.take && !this.take.interrupted) {

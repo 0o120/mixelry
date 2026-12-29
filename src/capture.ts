@@ -7,9 +7,11 @@ import { audioClip, cleanName, findClip, findTrack, newTrack } from './domain'
 import { recordCell, type Destination } from './scenes'
 import { RecordingPeaks } from './peaks'
 import { decode, recording } from './media'
+import type { VoiceMonitor } from './vocal/settings'
 import * as store from './storage'
 import { RATE, type MediaFile, type PCM } from './model'
 import { placeTake, type TakePlan } from './takes'
+import type { DialogueRequest } from './adr/record'
 
 function processing(settings?: MediaTrackSettings) {
   return [
@@ -47,12 +49,17 @@ export class Capture {
   device = preference('inputDevice', '')
   busId?: string
   destination?: Destination
+  private dialogue?: DialogueRequest
+  get dialogueLine() {
+    return this.dialogue?.lineId
+  }
   peaks?: RecordingPeaks
   cellStart = 0
   devices: MediaDeviceInfo[] = []
   stream?: MediaStream
   settings?: MediaTrackSettings
   monitor = false
+  vocal?: VoiceMonitor
   readonly inputHolds = new Float32Array(MAX_INPUT_CHANNELS)
   private observedChannels = 0
   lastTake?: {
@@ -287,6 +294,7 @@ export class Capture {
     this.measured = undefined
     this.inputHolds.fill(0)
     this.monitor = false
+    this.vocal = undefined
     this.settings = undefined
     void this.u.transport.input(null, false).catch(this.u.warn)
   }
@@ -383,10 +391,19 @@ export class Capture {
     if (this.armed.size) await this.connect()
     this.u.notify()
   }
-  enableMonitor(value: boolean) {
+  enableMonitor(value: boolean, voice?: VoiceMonitor) {
     if (!this.stream || (value && (this.calibration || this.wired))) return
+    if (
+      value &&
+      voice &&
+      (!Number.isInteger(voice.channel) || voice.channel < -1 || voice.channel >= this.channels)
+    ) {
+      this.u.warn('Choose a connected input for vocal monitoring.')
+      return
+    }
     this.monitor = value
-    this.u.transport.monitor(value)
+    this.vocal = value ? voice : undefined
+    this.u.transport.monitor(value, this.vocal)
     this.u.notify()
   }
   private async checkSpace(plan: TakePlan) {
@@ -451,6 +468,25 @@ export class Capture {
       if (!this.active && this.destination === target) this.destination = undefined
     }
   }
+  /** A line uses the dry, journalled punch path. The monitor graph and
+   * destination are temporary, independent of armed tracks and loop setup. */
+  async beginDialogue(request: DialogueRequest) {
+    if (this.busy || this.destination || this.dialogue || this.u.panel !== 'adr') return
+    this.dialogue = request
+    try {
+      await this.toggleRecord()
+    } finally {
+      if (!this.active && !this.finishing && this.dialogue === request) this.endDialogue()
+    }
+  }
+  private endDialogue() {
+    if (!this.dialogue) return
+    this.dialogue = undefined
+    this.u.transport.update(this.u.song, this.u.sources)
+    this.u.transport.click(this.u.click)
+    if (!this.armed.size && this.stream) this.release()
+    this.u.notify()
+  }
   /** Cancel permission/clock preparation immediately. If the worklet already
    * accepted the start, finish its real buffer instead of discarding PCM. */
   cancelStart = () => {
@@ -463,6 +499,7 @@ export class Capture {
       if (start.ownsInput) this.release()
       if (start.autoArm) this.armed.delete(start.autoArm)
       this.destination = undefined
+      this.endDialogue()
     }
     this.u.alert('Recording start cancelled.')
   }
@@ -473,9 +510,10 @@ export class Capture {
     if (u.stretches.busy) return u.alert('Finish or cancel the stretch before recording audio.')
     if (this.busy || u.job || u.midi.recording || u.live.midi || !u.writable()) return
     const cell = this.destination
+    const dialogue = this.dialogue
     if (u.playing && !cell) u.stop()
     let autoArm: string | undefined
-    if (!this.armed.size && !cell) {
+    if (!this.armed.size && !cell && !dialogue) {
       const t = !this.busId && u.track?.kind === 'audio' && !u.track.locked ? u.track.id : u.addTrack('audio')
       if (!t) return
       this.armed.set(t, undefined)
@@ -494,14 +532,15 @@ export class Capture {
     u.notify()
     try {
       if (!(await this.connect()) || signal.aborted) return
-      if (!this.armed.size && !cell) return
-      if (!cell && this.punch && !u.range) throw Error('Select a time range for punch recording first.')
-      if (!cell && this.punch && u.song.loopEnabled)
+      if (!this.armed.size && !cell && !dialogue) return
+      if (!cell && !dialogue && this.punch && !u.range)
+        throw Error('Select a time range for punch recording first.')
+      if (!cell && !dialogue && this.punch && u.song.loopEnabled)
         throw Error(
           'Turn off the arrangement loop before punch recording, or record loop takes with Punch off.',
         )
-      const loop = !cell && u.song.loopEnabled ? { ...u.song.loop } : undefined
-      const punch = !cell && this.punch ? u.range : undefined
+      const loop = !dialogue && !cell && u.song.loopEnabled ? { ...u.song.loop } : undefined
+      const punch = dialogue?.punch ?? (!cell && this.punch ? u.range : undefined)
       if (loop && loop.end - loop.start < 480) throw Error('Set a recording loop of at least 10 ms.')
       if (punch && punch.end - punch.start < 480) throw Error('Choose at least 10 ms for punch recording.')
       this.plan = {
@@ -512,17 +551,30 @@ export class Capture {
             : loop && u.position >= loop.end
               ? loop.start
               : u.position,
-        routes: cell
-          ? [inputRoute(cell.trackId, this.armed.get(cell.trackId))]
-          : [...this.armed].map(([id, choice]) => inputRoute(id, choice)),
+        routes: dialogue
+          ? [dialogue.route]
+          : cell
+            ? [inputRoute(cell.trackId, this.armed.get(cell.trackId))]
+            : [...this.armed].map(([id, choice]) => inputRoute(id, choice)),
         loop,
         offset: this.busId || cell ? 0 : this.offset,
-        punch: this.punch && !cell ? u.range : undefined,
-        replace: !cell && this.replace,
+        punch,
+        replace: !dialogue && !cell && this.replace,
+      }
+      if (dialogue) {
+        if (dialogue.punch.start + this.plan.offset < 0)
+          throw Error(
+            'This input correction needs audio before project zero. Reduce the correction or choose a later cue.',
+          )
+        await dialogue.beforeRoll(signal, dialogue.punch.start)
+        if (signal.aborted || u.panel !== 'adr') return
+        u.transport.update(dialogue.monitor, u.sources)
+        u.transport.click(false)
       }
       this.name =
+        dialogue?.filename ??
         cleanName('Take ' + (u.project.revisions.filter((r) => r.label === 'Record take').length + 1)) +
-        '.wav'
+          '.wav'
       this.interrupted = this.incomplete = false
       this.reason = ''
       const { deviceId: _deviceId, groupId: _groupId, ...settings } = this.settings ?? {}
@@ -543,13 +595,17 @@ export class Capture {
         if (this.starting && !this.active) this.startup?.controller.abort()
         else void this.finish()
       }
-      u.open()
+      if (!dialogue) u.open()
       startup.phase = 'arming'
-      await u.transport.record(this.plan.start, cell ? 0 : this.count, {
+      await u.transport.record(this.plan.start, cell || dialogue ? 0 : this.count, {
         signal,
         requiredChannels: minimumInputs(this.plan.routes),
         quantized: !!cell,
-        preRoll: punch ? Math.round(this.preRoll * 48) : undefined,
+        preRoll: dialogue
+          ? Math.max(0, dialogue.preRoll - (dialogue.punch.start - this.plan.start))
+          : punch
+            ? Math.round(this.preRoll * 48)
+            : undefined,
         busId: this.busId,
         journalThreshold: 60 * (u.transport.context?.sampleRate ?? 48000),
       })
@@ -594,10 +650,13 @@ export class Capture {
       return
     }
     let first = ''
+    const dialogue = this.dialogue
     u.edit(
-      'Record take',
+      dialogue ? 'Record dialogue take' : 'Record take',
       (s) => {
-        first = placeTake(s, file.asset, plan, u.project.assets)[0]?.id
+        first = dialogue
+          ? dialogue.place(s, file.asset, plan).id
+          : placeTake(s, file.asset, plan, u.project.assets)[0]?.id
       },
       [file],
     )
@@ -637,7 +696,7 @@ export class Capture {
       const take = u.transport.finish(at)
       const stop =
         automatic && at !== undefined
-          ? u.transport.scheduleStop(at + Math.round(this.postRoll * 48)).catch((e) => {
+          ? u.transport.scheduleStop(at + (this.dialogue ? 0 : Math.round(this.postRoll * 48))).catch((e) => {
               if ((e as Error).name !== 'AbortError') {
                 this.interrupted = true
                 u.warn(e)
@@ -738,6 +797,7 @@ export class Capture {
       this.peaks = undefined
       if (this.destination && !this.armed.size && this.stream) this.release()
       this.destination = undefined
+      this.endDialogue()
       if (this.stopAfterSave) {
         this.stopAfterSave = false
         u.stop()

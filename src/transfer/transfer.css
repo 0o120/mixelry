@@ -1,0 +1,193 @@
+dialog.wide:has(.transfer-app) {
+  width: min(930px, 96vw);
+}
+.transfer-app,
+.transfer-progress,
+.transfer-open,
+.transfer-review,
+.transfer-local {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+}
+.transfer-app .btn,
+.transfer-actions .btn {
+  white-space: nowrap;
+  gap: 6px;
+}
+.transfer-app p,
+.transfer-app h3,
+.transfer-review ul {
+  margin: 0;
+}
+.transfer-actions,
+.transfer-row,
+.transfer-path,
+.transfer-app label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.transfer-actions,
+.transfer-row,
+.transfer-path {
+  flex-wrap: wrap;
+}
+.transfer-actions {
+  justify-content: space-between;
+}
+.transfer-row input[type='search'] {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.transfer-app .field,
+.transfer-app .field select,
+.transfer-route > * {
+  min-width: 0;
+}
+.transfer-app input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.transfer-app .transfer-path {
+  font-size: 15px;
+}
+.transfer-app .transfer-path svg {
+  width: 17px;
+  color: var(--sub);
+}
+.transfer-path strong,
+.transfer-review,
+.transfer-route label {
+  overflow-wrap: anywhere;
+}
+.transfer-app small,
+.transfer-actions small {
+  line-height: 1.45;
+  font-size: 12px;
+  color: var(--sub);
+}
+.transfer-path strong:nth-child(3) {
+  color: var(--accent);
+}
+.transfer-options {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 10px;
+}
+.transfer-options select,
+.transfer-route select {
+  height: 32px;
+  width: 100%;
+}
+.transfer-list,
+.transfer-review,
+.transfer-local {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.transfer-list,
+.transfer-local {
+  max-height: 35dvh;
+  overflow: auto;
+}
+.transfer-route {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  align-items: center;
+  padding: 7px 12px;
+}
+.transfer-route.transfer-labels {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #282d35;
+  color: var(--sub);
+  font-size: 11px;
+}
+.transfer-route label span {
+  display: grid;
+  min-width: 0;
+}
+.transfer-route b {
+  font-weight: 560;
+}
+.transfer-route + .transfer-route {
+  border-top: 1px solid var(--edge);
+}
+.transfer-row label,
+.transfer-route label,
+.transfer-app summary {
+  cursor: pointer;
+}
+.transfer-row label {
+  padding: 3px 6px 2px 0;
+}
+.transfer-local,
+.transfer-list > p,
+.transfer-review,
+.transfer-progress {
+  padding: 12px;
+}
+.transfer-review {
+  gap: 7px;
+}
+.transfer-review summary {
+  color: var(--text);
+  font-size: 13px;
+}
+.transfer-review li {
+  font-size: 12px;
+  line-height: 1.55;
+}
+.transfer-warn,
+.transfer-review small.transfer-warn {
+  color: #ffc58b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.transfer-progress progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.transfer-open > .btn,
+.transfer-progress .btn {
+  justify-self: start;
+}
+.transfer-local .btn {
+  justify-content: start;
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .transfer-options {
+    grid-template-columns: 1fr 1fr;
+  }
+  .transfer-options .field:first-child {
+    grid-column: 1/-1;
+  }
+  .transfer-route {
+    gap: 6px;
+    padding: 7px;
+  }
+  .transfer-actions small {
+    display: none;
+  }
+  .dialog-content:has(.transfer-app) {
+    padding: 12px;
+  }
+  .transfer-route label {
+    gap: 5px;
+  }
+}

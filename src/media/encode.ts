@@ -146,6 +146,7 @@ export function encoding(options: ExportOptions, rate: number, frames: number, s
     artist: artist ? clean(artist) : undefined,
     album: options.album ? clean(options.album) : undefined,
     trackNumber: options.trackNumber,
+    sampleLoop: options.sampleLoop,
     artwork: options.artwork,
     timeReference: options.bwf ? start : undefined,
     broadcast: options.bwf ? options.broadcast : undefined,

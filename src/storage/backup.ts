@@ -1,4 +1,5 @@
 import type { Asset, Job, Project } from '../model'
+import { copyWithMasters } from '../release/links'
 import { manifestParts, headerFor, metadata, parseDocument, readHeader, type Version } from './archive'
 import { MAX_EXPANDED } from './history'
 import { all, transaction } from './db'
@@ -81,20 +82,24 @@ async function restore(blob: Blob, job: Job, token: string): Promise<Summary[]> 
   check(blob.size <= MAX_PAYLOAD, 'library backup size')
   const index = parseDocument(manifest)
   check(record(index) && Array.isArray(index.projects) && index.projects.length > 0, 'library index')
-  const incoming = new Set<string>()
+  const incoming = new Map<string, string>()
   const rows: Catalog[] = []
   const originals = new Map<string, Asset>()
   let cursor = start,
     expanded = 0,
     compact = false
   const count = index.projects.length
+  let total = start
   for (const entry of index.projects as Entry[]) {
+    job.signal?.throwIfAborted()
     check(record(entry) && safeId(entry.id) && !incoming.has(entry.id), 'duplicate or invalid backup project')
     check(
-      integer(entry.size, 49, MAX_METADATA + 48) && cursor + entry.size <= blob.size,
+      integer(entry.size, 49, MAX_METADATA + 48) && (total += entry.size) <= blob.size,
       'backup manifest length',
     )
-    incoming.add(entry.id)
+    incoming.set(entry.id, crypto.randomUUID())
+  }
+  for (const entry of index.projects as Entry[]) {
     const stage = (f: number) => job.progress?.((0.25 * (rows.length + f)) / count)
     const {
       project,
@@ -111,7 +116,8 @@ async function restore(blob: Blob, job: Job, token: string): Promise<Summary[]> 
     if (version === 2) check(expanded <= MAX_LIBRARY_HISTORY, 'expanded library history exceeds 8 GiB')
     check(project.id === entry.id && end === entry.size, 'backup project mismatch')
     collect(originals, project)
-    rows.push(await stageCopy(project, token, { signal: job.signal, progress: (f) => stage(0.4 + 0.6 * f) }))
+    const fresh = copyWithMasters(project, incoming.get(entry.id)!, incoming)
+    rows.push(await stageCopy(fresh, token, { signal: job.signal, progress: (f) => stage(0.4 + 0.6 * f) }))
     cursor += entry.size
     job.progress?.((0.25 * rows.length) / index.projects.length)
   }

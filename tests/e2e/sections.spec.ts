@@ -49,7 +49,7 @@ test('folder collapse, paired sample nudge and matching trims do not change the 
 }) => {
   const errors = await start(page)
   const clip = page.locator('.clip')
-  await clip.first().click()
+  await clip.first().locator('.clip-title').click()
   await expect(page.locator('.clip.selected')).toHaveCount(2)
   await page.keyboard.press('ArrowRight')
   for (let i = 0; i < 2; i++) await expect(clip.nth(i)).toHaveAccessibleName(/1 to 96001 frames/)

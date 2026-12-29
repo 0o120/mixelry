@@ -18,6 +18,9 @@ import { prepareSampler } from './sampler'
 import { prepareOscillators } from './bandlimit'
 import { ChannelWindow } from './observe'
 import { InputMonitor } from './monitor'
+import { MonitoredVoice } from '../vocal/processor'
+import { monitorSettings, pitchMask } from '../vocal/settings'
+import { qualities } from '../harmony/state'
 
 declare const sampleRate: number
 declare const currentFrame: number
@@ -39,8 +42,15 @@ class Engine extends AudioWorkletProcessor {
   private revision = 0
   private nextFeed = 0
   private waiting = false
+  // A quantized arm or punch-out advances the command generation without
+  // changing the playback position. The original page reservation remains
+  // authoritative until a new seek, plan or explicit reprime supersedes it.
+  private waitToken = 0
   private inputCount = 0
   private monitor = false
+  private tuned?: MonitoredVoice
+  private monitorToken = 0
+  private inputWidth = 0
   private readonly inputMonitor = new InputMonitor(sampleRate)
   private channelCount = 0
   private armedInput = 0
@@ -59,6 +69,8 @@ class Engine extends AudioWorkletProcessor {
   private readonly inputPeaks = new Float32Array(MAX_INPUT_CHANNELS)
   private cueL = 0
   private cueR = 0
+  private cueBL = 0
+  private cueBR = 0
   private next = 0
   private expected = -1
   private deferredDelta = 0
@@ -129,6 +141,7 @@ class Engine extends AudioWorkletProcessor {
       scrubRate: preview?.speed,
       cachePressure: this.deck.pages.stats.bytes >= this.deck.pages.stats.limit * 0.5,
     }
+    if (this.waiting) this.waitToken = request.token
     this.feeder.postMessage(request)
     this.nextFeed = currentFrame + sampleRate * 0.12
   }
@@ -156,7 +169,7 @@ class Engine extends AudioWorkletProcessor {
     } else if (msg.revision === this.revision) {
       if (msg.op === 'retain') {
         if (this.deck && !this.deck.pages.refresh(msg.pages)) {
-          if (this.waiting && msg.token === this.gen) this.refreshMiss = true
+          if (this.waiting && msg.token === this.waitToken) this.refreshMiss = true
           else this.nextFeed = 0
         }
         return
@@ -164,7 +177,7 @@ class Engine extends AudioWorkletProcessor {
       if (msg.op === 'ready' && this.scrubber?.waiting && msg.token === this.scrubToken) {
         this.scrubber.ready()
         this.next = 0
-      } else if (msg.op === 'ready' && msg.token === this.gen) {
+      } else if (msg.op === 'ready' && this.waiting && msg.token === this.waitToken) {
         // A recycle sent after the initial request precedes this retry
         // on the same port. Retry once, never wait indefinitely.
         if (this.waiting && this.refreshMiss && !this.refreshRetried) {
@@ -274,7 +287,28 @@ class Engine extends AudioWorkletProcessor {
       return
     }
     if (m.op === 'monitor') {
+      this.monitorToken = m.token ?? 0
       this.monitor = m.enabled
+      try {
+        const next = monitorSettings(m.voice)
+        if (!m.enabled || !m.voice || !next) {
+          if (this.tuned) this.inputMonitor.handoff()
+          this.tuned = undefined
+          this.inputWidth = 0
+        } else {
+          const channel = m.voice.channel
+          if (!Number.isInteger(channel) || channel < -1 || channel >= MAX_INPUT_CHANNELS)
+            throw Error('Unsupported channel')
+          if (this.tuned) this.tuned.set(next, channel)
+          else {
+            this.tuned = new MonitoredVoice(sampleRate, next, channel)
+            this.inputMonitor.handoff()
+          }
+          if (!this.tuned.kernel.available) throw Error('Unsupported audio rate')
+        }
+      } catch {
+        this.monitorFailure()
+      }
       return
     }
     if (m.op === 'recycle') {
@@ -330,12 +364,16 @@ class Engine extends AudioWorkletProcessor {
       case 'warm': {
         // Issued only during initial setup while the context is suspended.
         // Throw away every output and reset DSP before exposing playback.
-        if (!this.revision && !deck.playing) deck.renderer.warm()
+        if (!this.revision && !deck.playing) {
+          deck.renderer.warm()
+          if (m.vocal) deck.warmVocalPath()
+        }
         this.send({ op: 'ready' })
         break
       }
       case 'mix':
         if (m.cue !== undefined) deck.setCue(m.cue ?? undefined)
+        if (m.cueB !== undefined) deck.setCue(m.cueB ?? undefined, 'b')
         deck.mix(m.moves, m.end)
         break
       case 'cancel':
@@ -346,6 +384,9 @@ class Engine extends AudioWorkletProcessor {
         break
       case 'continuous':
         deck.continuous = m.enabled
+        break
+      case 'referenceMix':
+        deck.mixReference(m.moves, m.mode, m.gainDb)
         break
       case 'switch':
         deck.switch(m.mode, m.gainDb)
@@ -424,10 +465,11 @@ class Engine extends AudioWorkletProcessor {
       case 'finish': {
         if (this.scheduledCapture && m.op === 'finish' && m.frame !== undefined && m.frame > deck.frame) {
           this.finishAt = m.frame
-          if (this.waiting) this.position(this.gen)
           return
         }
-        this.waiting = false
+        // An early cell finish keeps the backing transport running. Keep
+        // it buffered too, even when no input samples have been collected.
+        if (!this.scheduledCapture || !deck.recording) this.waiting = false
         if (deck.recording)
           this.done(!!(this.scheduledCapture && m.frame !== undefined && m.frame < deck.frame - 1e-8))
         else deck.stop()
@@ -458,6 +500,27 @@ class Engine extends AudioWorkletProcessor {
   private publishWindow = (token: number, left: Float32Array, right: Float32Array) => {
     const packet: Report = { op: 'window', token, left, right }
     this.port.postMessage(packet, [left.buffer, right.buffer])
+  }
+  private monitorFailure() {
+    this.monitor = false
+    this.tuned = undefined
+    this.inputWidth = 0
+    this.send({ op: 'monitorFailed', token: this.monitorToken })
+  }
+  private monitorMask(deck: Deck, frame: number) {
+    const { song, tempo } = deck.renderer
+    const changes = song.chords
+    if (!changes?.length) return 0
+    let lo = 0,
+      hi = changes.length
+    const tick = tempo.frameToTick(Math.max(0, frame))
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (changes[mid].tick <= tick) lo = mid + 1
+      else hi = mid
+    }
+    const c = changes[lo - 1]
+    return c ? pitchMask(c.root, qualities[c.quality]) : 0
   }
   private reportDelta(delta: number, at: number, affected: boolean, corrected: boolean) {
     const report: Report = { op: 'interrupted', skipped: Math.max(0, delta), affected, delta, at }
@@ -579,6 +642,7 @@ class Engine extends AudioWorkletProcessor {
       this.send({ op: 'inputLayout', expected: this.armedInput, observed: channels })
     }
     const preview = this.scrubber
+    const monitorAt = deck.frame
     this.observer?.enable(
       !deck.recording && !preview && !this.waiting && this.meterInterval <= sampleRate / 20,
     )
@@ -601,17 +665,25 @@ class Engine extends AudioWorkletProcessor {
     } else if (!this.waiting) {
       if (deck.recording && !this.printBus) this.capture(input?.[0], input?.[1], deck.count, n, input)
       const cl = outputs[1]?.[0],
-        cr = outputs[1]?.[1]
-      deck.render(l, r, cl, cr)
+        cr = outputs[1]?.[1],
+        second = deck.hasCueB ? outputs[2] : undefined,
+        bl = second?.[0],
+        br = second?.[1]
+      deck.render(l, r, cl, cr, bl, br)
       if (cl && cr) {
         for (let i = 0; i < n; i++) {
           this.cueL = Math.max(this.cueL, Math.abs(cl[i]))
           this.cueR = Math.max(this.cueR, Math.abs(cr[i]))
         }
       }
+      if (bl && br)
+        for (let i = 0; i < n; i++) {
+          this.cueBL = Math.max(this.cueBL, Math.abs(bl[i]))
+          this.cueBR = Math.max(this.cueBR, Math.abs(br[i]))
+        }
       if (this.scheduledCapture && deck.frame >= this.finishAt - 1e-8) this.done()
       if (deck.playing && this.revision && currentFrame >= this.nextFeed) this.position()
-    } else deck.buffer(l, r, outputs[1]?.[0], outputs[1]?.[1])
+    } else deck.buffer(l, r, outputs[1]?.[0], outputs[1]?.[1], outputs[2]?.[0], outputs[2]?.[1])
     for (let c = 0; c < width; c++) {
       const plane = input[c]
       if (!plane) continue
@@ -623,8 +695,29 @@ class Engine extends AudioWorkletProcessor {
       }
       this.inputPeaks[c] = peak
     }
-    if (preview) this.inputMonitor.reset()
-    else this.inputMonitor.mix(input, l, r, this.monitor)
+    // Capture and bus taps above read the unmodified input/graph. The
+    // optional pitch path is restricted to the headphone monitor.
+    if (preview) {
+      this.inputMonitor.reset()
+      if (this.inputWidth) this.tuned?.clear()
+      this.inputWidth = 0
+    } else if (this.tuned && this.monitor) {
+      let processed: Float32Array[] | undefined
+      try {
+        if (width) {
+          if (this.inputWidth && this.inputWidth !== width) this.inputMonitor.handoff()
+          this.inputWidth = width
+          processed = this.tuned.run(input, n, this.monitorMask(deck, monitorAt))
+          if (!processed) this.monitorFailure()
+        } else if (this.inputWidth) {
+          this.tuned.clear()
+          this.inputWidth = 0
+        }
+      } catch {
+        this.monitorFailure()
+      }
+      this.inputMonitor.mix(processed, l, r, !!processed)
+    } else this.inputMonitor.mix(input, l, r, this.monitor)
     this.lastLeft = l[n - 1]
     this.lastRight = r[n - 1]
     if (currentFrame >= this.next) {
@@ -636,8 +729,15 @@ class Engine extends AudioWorkletProcessor {
         scrub.peakL = scrub.peakR = 0
       }
       meters.input = [this.inputPeaks[0], this.inputPeaks[width === 1 ? 0 : 1]]
+      if (this.tuned && this.inputWidth && !preview) {
+        const v = this.tuned.kernel
+        meters['vocalInput'] = [v.hz, v.cents]
+        meters['vocalConfidence'] = [v.confidence, this.tuned.mask]
+      }
       meters.cue = [this.cueL, this.cueR]
       this.cueL = this.cueR = 0
+      if (deck.hasCueB || this.cueBL || this.cueBR) meters.cueB = [this.cueBL, this.cueBR]
+      this.cueBL = this.cueBR = 0
       this.send({
         op: 'clock',
         frame: deck.frame,

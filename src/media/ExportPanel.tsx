@@ -417,7 +417,28 @@ export function ExportPanel({ u }: Props) {
       <div className="delivery">
         <div className="delivery-columns">
           <div className="delivery-group">
-            <h3>Source</h3>
+            <div className="flex" style={{ flexWrap: 'wrap' }}>
+              <h3>Source</h3>
+              <span className="spacer" />
+              <Btn
+                title="Spatial audio"
+                onClick={() => {
+                  reopen.set(u, { project: u.project.id, task, settings })
+                  u.open('spatial')
+                }}
+              >
+                Spatial audio
+              </Btn>
+              <Btn
+                title="Batch export"
+                onClick={() => {
+                  reopen.set(u, { project: u.project.id, task, settings })
+                  u.open('batch')
+                }}
+              >
+                <FileArchive /> Batch export
+              </Btn>
+            </div>
             <div className="delivery-pair">
               <Field label="Deliver">
                 <select

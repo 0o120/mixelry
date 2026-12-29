@@ -113,6 +113,10 @@
 .score-music text.score-tuplet-num {
   font-size: 26px;
 }
+.score-music text.score-technique {
+  font: italic 11px var(--mono);
+  fill: #273844;
+}
 .score-prefix {
   position: sticky;
   left: 0;

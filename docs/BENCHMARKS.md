@@ -4,6 +4,74 @@ Paths under `artifacts/` identify local verification output. Raw traces, recordi
 
 Recorded on Windows 10.0.19045, Node 24.15.0, AMD Ryzen 9 3900X (24 logical CPUs), 34,279,997,440 bytes RAM. The host reported a GTX 1080 and RTX 3080. Windows reported the Balanced power plan during the UI tests. Display and audio timings below come from this machine only. Chrome 150.0.7871.187 ran headless, muted, using a virtual output. The ordinary static URL was /mixelry/ with isolation off and no WebGPU adapter in the standard tests. The device and physical converters were not measured.
 
+## Vocal recording, editing and plug-ins · 27 December 2026
+
+The vocal16 profile runs the production worklet with a virtual 48 kHz stereo input and a 128-frame callback. The 16-track session includes four active vocal inserts with a mix of static, automated and chord-driven settings. The headphone path processes a fifth copy. The harness draws and scrolls generated waveforms, publishes 60 mixer edits, tracks quadrature continuity in the **dry** capture, writes the ordinary recording journal and validates the finished WAV. Browser audio was muted and cross-origin isolation and GPU acceleration were off.
+
+| Browser | Setup | Callbacks | Wall p50 | Wall p95 | Wall p99 | Maximum | Above 2.667 ms | Recorded and saved |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Chrome 150.0.7871.187 | 172.4 ms | 22,825 | 0.213 ms | 0.326 ms | 0.397 ms | 1.400 ms | 0 | 2,882,560 stereo frames |
+| Edge 159.0.4402.78 | 163.4 ms | 22,810 | 0.206 ms | 0.310 ms | 0.373 ms | 1.308 ms | 0 | 2,882,560 stereo frames |
+
+The complete callback used 14.89% and 13.99% of the interval at p99, respectively. Both 60-second captures used transferable buffers and matched the journal and Wave frame counts. Both produced zero missing blocks, phase breaks, abnormal input samples, browser underruns, engine faults or audio interruptions. No delay was subtracted from those callback measurements. The pitch algorithm has **16 ms** of signal latency at 48 kHz. Device and browser buffering add to that number during monitoring. Hardware monitoring was not measured.
+
+The original cold path used 80.1 and 78.7 ms of setup and had one over-budget callback per run, at 10.107 and 9.799 ms. Priming only the compensated mixer did not remove the Chrome spike. A full silent pass through the deck and cues under suspension moved the one-time setup outside active capture. The first run with the final implementation used about 92 and 85 ms more initialization time. Other machines and projects may have different start costs.
+
+The logs are artifacts/vocal/vocal-browser-b.log (initial), vocal-browser-c.log and vocal-browser-d.log (intermediate), and vocal-browser-e.log (final). Run in PowerShell from the project root.
+
+```powershell
+$env:MIXELRY_ENGINE_RUN = 'vocal16'
+$env:MIXELRY_ENGINE_SECONDS = '60'
+$env:MIXELRY_ENGINE_TRACE = '1'
+npx tsx scripts/engine-browser.ts chrome msedge
+```
+
+### Edit and process
+
+- [Pitch DSP](VOCAL_DSP.md) measured 0.0519 ms p99 for one warmed 48 kHz processor in Node. A 1,036-case steady-state sweep measured worst pitch error below 0.002 cents. This steady-state result says nothing about musical preference.
+- A 90-second stereo note edit with 90 notes and 182 timing pins took 1.594 seconds for tracking, 0.011 for planning, 3.334 for rendering and 0.314 for encoding and validation. Re-measuring B took 1.524 seconds separately. Maximum measured deviations were 0.113 cents and one sample. Stereo cancellation was exact. The process high-water mark was 337.32 MiB. See artifacts/vocal/editor/benchmark.json and [Vocal note editor](VOCAL_EDITING.md).
+- The [backing bench](VOCAL_BACKING.md) measured 21.7 ms of analysis, 57.8 ms for a harmony, 112.1 ms for a double or 45.6 ms for alignment on four seconds of mono test audio. Eight synthetic attacks coincided within 2.15 ms after alignment. Inspect actual singers manually.
+- [WebCLAP](WEBCLAP.md) uses separate workers for external files. The 43,198-byte Vocal tune file and the native browser insert gave identical Float32 samples at six rates and nine built-in scales. The separate [VST3 lab](VST3_LAB.md) is intended for offline processing. Its 98,802,699-byte runtime is excluded from normal page loads.
+- In a browser test without isolation headers the Windows x64 diagnostic tuner took 605 ms in Chrome and 616 ms in Edge to process two seconds in the temporary machine. The browser-native DSP took 25.1 and 24.1 ms. All 192,000 returned channel samples matched. The clock sources are different and VM boot, file exchange, clip preparation and Wave encoding are extra. Use the native browser path for tracking.
+- The independent Windows Open Utility 0.5.0 effect needed a virtual display. The first test took 91.13 s in Chrome and 91.92 s in Edge including setup. The pinned, reusable guest took 99.74 s to open on a separate Chrome trial. Five render passes over 32,053–496,203 stereo frames took 306–788 ms each, including transfer to and from the guest. It pauses while idle and releases its memory on close. The integrated Chrome UI measured 94.2 s startup and a 476 ms guest pass for 96,000 stereo frames. These figures are specific to this effect, build, machine and test length.
+
+On the offline Chrome preview, startup from the raw VST3 file took 97.574 s. The guest phase for six seconds of stereo audio took 751 ms at −6 dB gain and 469 ms on the next unity pass. Control changes, clipped-output guards and print comparison remain isolated from the live worklet.
+
+### Ten-minute vocal capture
+
+The final sustained run used the clean extracted application sources, Chrome 150.0.7871.187, the virtual input and muted output described above. Capture used transferable buffers at 48 kHz and a 128-frame quantum on the ordinary /mixelry/ path with no isolation. This pass measured end-to-end integrity with the native trace switched off. See artifacts/vocal/vocal-ten-minute-e.log.
+
+| Measure | Result |
+|---|---|
+| Workload | 16 playback tracks, four vocal inserts and a fifth tuned monitor, two dry channels, 600 mixer edits, 25 Hz meter target |
+| Wall time and context time | 600.060 s and 600.067 s |
+| Captured / journaled / WAV frames per channel | 28,803,200 / 28,803,200 / 28,803,200 |
+| Capture integrity | Zero input overruns, gaps, bad quadrature samples, phase breaks, input clock loss or journal gaps |
+| Playback | Zero engine underruns, browser underruns, faults and interruptions |
+| Capture writes | 7,033 blocks, queue depth at most one. p50 1.2 ms, p95 2.9 ms, p99 3.9 ms, max 7.1 ms |
+| Visual frames | 35,992 intervals, p50 16.6 ms, p95 18.0 ms, p99 18.3 ms, max 18.9 ms |
+| Edit to next animation frame | 600 observations, p50 16.7 ms, p95 17.8 ms, p99 18.2 ms, max 18.5 ms |
+
+The test intentionally stops a little past 600 seconds, on a callback boundary. The browser reported four pairs of opposite clock deltas, each −128 then +128 frames. All eight were identified as corrected readings and none affected capture. The diagnostic skippedDeviceFrames total of 512 counts the four positive readings, including corrected ones. The independent input phase continuity and journal checks showed no missing audio. Physical clocks and converters remain untested.
+
+```powershell
+$env:MIXELRY_ENGINE_RUN = 'vocal16'
+$env:MIXELRY_ENGINE_SECONDS = '600'
+$env:MIXELRY_ENGINE_TRACE = '0'
+npx tsx scripts/engine-browser.ts chrome
+```
+
+### First use of the integrated build
+
+One fresh, GPU-disabled profile per route and browser while other regression checks ran. This is a smoke check. It is too small a sample for percentiles. Each case reached an instrument in two actions, drew a split, reloaded and exported 96,000 frames. The timings below are in milliseconds. The meter is a display response and includes UI updates. It does not measure loudspeaker onset. See artifacts/vocal/first-vo-e.log.
+
+| Browser and path | Cold UI ready | First action to signal meter | Key to meter | Play to meter | Split to visual frame |
+|---|---:|---:|---:|---:|---:|
+| Chrome /mixelry/ | 254.7 | 245.7 | 82.4 | 129.3 | 8.6 |
+| Chrome / | 306.3 | 193.1 | 79.0 | 114.4 | 10.0 |
+| Edge /mixelry/ | 266.1 | 510.7 | 79.0 | 112.6 | 9.6 |
+| Edge / | 237.2 | 195.3 | 80.0 | 114.4 | 8.9 |
+
 ## Full application through the production UI
 
 ```powershell
@@ -479,3 +547,143 @@ These two-minute runs used the reviewed engine on the same Windows host. Each ra
 At 64 tracks neither browser missed a deadline. At 128 tracks the two traces had three callbacks over budget in 90,054 total callbacks. None of the four runs reported output or engine underruns, processor faults or missing frames. Every clock discrepancy was paired with a correction. The p95 screen intervals were 17.9–18.2 ms, with edit-to-frame proxies of 17.9–18.1 ms. At 128 tracks the summed test signal peaked at 1.318 in float before device conversion. This intentionally dense mix tests the available computation. Reduce gain before any listening comparison. Freeze or print demanding parts when the diagnostics show pressure.
 
 See the trace run list (`artifacts/stress0403-timeline.log`), Chrome 64 (`artifacts/stress0403-trace64.log`), Edge 64 (`artifacts/stress0403-traceEdge64.log`), Chrome 128 (`artifacts/stress0403-trace128.log`) and Edge 128 (`artifacts/stress0403-traceEdge128.log`). Use `npm run bench:endurance -- --run=mix64 --seconds=120 --trace chrome`. Substitute mix128 or msedge for the other runs.
+
+## 27 December 2026 · Professional workflows
+
+The current local review is `6bd6d1dca3cd38c8`, entry `index-DmhUdotm.js`. The site ran on Windows 10 Pro 10.0.19045, Ryzen 9 3900X with 12 cores and 24 logical processors, 34,279,997,440 bytes of RAM and Windows Balanced power. The host reported a GeForce GTX 1080 and an RTX 3080. Node was 24.15.0. The non-isolated baseline disabled WebGPU, used generated test signals and simulated audio devices, and ran on the local loopback server. Results below describe this host. None is a measurement of audio converters or physical headphone delay.
+
+### Play response and stretch handoff
+
+The observation build captured 48 kHz stereo in a 128-frame AudioWorklet downstream from the live mixer. It used a mixed-rate WAV and FLAC, an equalizer and a curved fader ride. The delay starts at the warm Play action and ends at receipt of a message from the live bus. These are single observations per address with two browser test workers. The production build excludes this test code. The result measures a software path.
+
+| Browser | /mixelry/ | / | Maximum sample difference from decoded float export |
+|---|---:|---:|---:|
+| Chrome 150.0.7871.187 | 12.4 ms | 8.7 ms | 0 |
+| Edge 159.0.4402.78 | 9.9 ms | 12.2 ms | 0 |
+| Firefox 162.0.1 | 10.0 ms | 8.0 ms | 0 |
+
+The six playing stretch checks found zero unexpected silent runs and zero final sample difference. In the production UI, stretching a 440 Hz signal to 150% retained a measured 440.00038 Hz in both Chrome and Edge. The two microphone channels retained the 13-frame delay and measured correlation of 0.999979. Trims and successive handle extensions preserved the retained interval at 44.1, 48 and 96 kHz, including a reversed recording with a fractional offset.
+
+See `artifacts/improvements/proof-clean-i-audio-io-a/probe.log` and `artifacts/improvements/proof-clean-i-focused-a/selection.log`. Reproduce the observation with `npm run test:probe -- --project=chrome --project=msedge --project=firefox --workers=2`.
+
+### Repeat delivery
+
+A change to a single phrase in a 17-file job affected seven WAV files, including the vocal-keyed bus and shared return. The previous comparison requested two extra prints. The revised PCM dependency check requested the seven changed files and no others. The update ZIP was 2,244,044 bytes, compared with 4,189,983 bytes for all 17 files. Replacing the seven files in the original delivery produced a byte-for-byte match to the second full set. A stale room file was correctly identified. See [the delivery tests](TEST_REPORT.md#comparing-the-delivered-files--27-december-2026).
+
+In a separate 4,096-region developer test, the changed clip was the 3,712th on a single track. With dry PCM the comparison flagged that one clip. With reverb the new check required 385 outputs, preserving the full potential tail. Previously all 4,096 would have been requested. This measurement covers planning only. No human editing time or commercial DAW was compared.
+
+### Ten-minute recording while editing
+
+The production build played 16 stereo backing tracks in a loop, monitored two generated input channels on one armed track, and performed a cycle of timeline zoom, horizontal and vertical navigation and fader editing every second. Each trial used its own fresh profile and ran alone. The measurement window began after the first sound and a short settling interval. The saved take also includes the start and stop time outside that window. The capture path used transferable packets, 48 kHz, 128 frames per callback and no isolation. All figures below are from the final build. Time columns use milliseconds unless noted.
+
+| Measure | Chrome · /mixelry/ | Edge · / |
+|---|---:|---:|
+| Sustained window | 600.001 s | 600.002 s |
+| Edit cycles / input observations | 600 / 2,400 | 600 / 2,400 |
+| Frames per channel in saved take | 28,833,024 | 28,833,536 |
+| App ready / import to waveform | 259 / 796 | 273 / 801 |
+| Additional wait for save / reopen | 4 / 890 | 4 / 902 |
+| Record command to meter | 58.4 | 58.5 |
+| Display intervals measured | 35,852 | 35,771 |
+| Display p50 / p95 / p99 / maximum | 16.7 / 16.8 / 16.8 / 33.5 | 16.7 / 16.8 / 16.8 / 33.5 |
+| Input to next animation callback p50 / p95 / p99 / maximum | 12.1 / 20.4 / 28.0 / 28.8 | 12.0 / 19.7 / 26.8 / 29.0 |
+| Observed long tasks | 0 | 0 |
+| Recording gaps / storage gaps / missing source frames | 0 / 0 / 0 | 0 / 0 / 0 |
+| Engine / virtual output underruns | 0 / 0 | 0 / 0 |
+| Raw clock changes / corrected reads | 48 / 48 | 35 / 34 |
+| Positive clock deltas in frames / reported input clock loss | 3,072 / 0 | 2,688 / 0 |
+| Browser-reported average virtual output latency | 43.1 | 46.8 |
+
+Both streamed takes were written to browser storage and marked complete, with no clipping, input layout changes, interruptions or processor faults. The raw positive clock counter includes paired observations where the browser repeated one clock position then caught up. Edge had one unpaired observation. No capture was marked affected. Only the last sixteen clock events are retained in the exported diagnostics, so the precise cause of the earlier event remains unknown. Display intervals and input-to-callback delays met the 20 ms and 50 ms p95 targets, respectively. The latter is a scheduling measurement, with no physical display or driver measurement.
+
+Use `npm run bench -- --record --tracks=16 --seconds=600 --browser=chrome --path=/mixelry/` or replace the browser and path with `msedge` and `/`. The local logs are in `artifacts/improvements/proof-clean-i-sustain-a/capture-chrome.log` and `capture-msedge.log`.
+
+### Live mix deadlines
+
+A separate browser harness exercised the production mixer and worklet at 48 kHz with a 128-frame quantum. It used stereo channels with gain, pan, four active EQ bands and moving automation, a compressor on one in four strips, two shared delay returns, and simulated waveform navigation. Each run made one mix edit per second, 300 edits at 32 tracks and 120 at each stress level. Each ran individually. The native trace reports elapsed time inside `AudioWorkletProcessor::Process`, including startup. These are milliseconds per callback. The p99 target at 32 tracks was 60% of the 2.667 ms period, or 1.600 ms.
+
+| Browser | Tracks | Prepare | Callbacks | p50 | p95 | p99 | Maximum | p99 share | Over period | Output underruns |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Chrome | 32 | 149.7 | 112,521 | 0.356 | 0.456 | 0.509 | 1.060 | 19.09% | 0 | 0 |
+| Edge | 32 | 153.8 | 112,522 | 0.358 | 0.455 | 0.510 | 1.055 | 19.13% | 0 | 0 |
+| Chrome | 64 | 170.4 | 45,023 | 0.686 | 0.847 | 0.947 | 1.571 | 35.51% | 0 | 0 |
+| Chrome | 128 | 237.6 | 45,027 | 1.366 | 1.607 | 1.809 | 2.654 | 67.84% | 0 | 0 |
+
+There were no engine underruns, processor faults, missing source frames or reported output underruns in these trials. The 32-track goal was met. At 128 tracks the maximum elapsed time left only about 13 microseconds of margin. One independent thread-time reading (`tdur`) was 3.191 ms, inconsistent with the maximum elapsed reading of 2.654 ms. The table uses elapsed time (`dur`) for deadlines. The discrepancy in the profiler counters is unresolved. The preceding 128-track measurements on this host included late callbacks. Treat this as a stress point and freeze or print demanding channels if needed. The summed 128-track test signal peaked at 1.318 in float, above digital full scale. It ran on a muted virtual sink.
+
+| Browser | Tracks | Thread-time p50 / p95 / p99 / max | Display p95 | Edit to animation callback p95 | Corrected / total clock observations |
+|---|---:|---:|---:|---:|---:|
+| Chrome | 32 | 0.351 / 0.447 / 0.495 / 1.050 | 18.2 | 18.2 | 6 / 6 |
+| Edge | 32 | 0.353 / 0.446 / 0.495 / 1.045 | 18.0 | 18.0 | 2 / 2 |
+| Chrome | 64 | 0.678 / 0.833 / 0.922 / 1.545 | 18.2 | 18.0 | 0 / 0 |
+| Chrome | 128 | 1.348 / 1.590 / 1.782 / 3.191 | 18.0 | 18.0 | 2 / 2 |
+
+The callback share describes the fraction of one audio period, without estimating total machine CPU usage. These tests use the engine harness for timing, alongside the production UI measurements above. Real devices, alternate operating systems, different DSP, browser backgrounding and competing applications can change the result.
+
+Run `npm run bench:endurance -- --run=mix32 --seconds=300 --trace chrome` or end with `msedge`. For the stress runs use `mix64` or `mix128` with `--seconds=120`. See `artifacts/improvements/proof-clean-i-sustain-a` for the raw timing summaries.
+
+### Cold starts and first interaction
+
+Five new browser contexts per channel exercised the production build. Each run added an instrument, played a key, undid the insert, imported a 44.1 kHz audio file, reloaded, played and split the clip, undid the split and decoded the 96,000-frame export. Timings below give the median and the full range in milliseconds. The first Chrome cold start took 1,228 ms. The other four took 231 to 238 ms. The measurement includes the browser, server and local file cache state and does not establish a cause for the slower first run.
+
+| Measure | Chrome | Edge |
+|---|---:|---:|
+| Page ready | 237.3 (230.9–1,228) | 225.6 (219.4–237.2) |
+| Add instrument through first meter activity | 179.4 (179.2–244.2) | 193.4 (177.9–216.9) |
+| Piano press to meter | 80.2 (79.7–81.1) | 79.8 (79.2–79.9) |
+| Play to visible meter | 114.3 (112.3–115.7) | 112.4 (110.2–114.6) |
+| Split to animation callback | 10.0 (8.5–10.9) | 9.4 (7.9–10.4) |
+
+A visible meter waits for both audio telemetry and display. The separate warm bus observation measures the earlier audio event. Reproduce with `npm run bench:first -- --mode=static --browser=chrome --runs=5` and substitute `msedge`. See `artifacts/improvements/clean-i/artifacts/first-use-static-chrome.json` and `first-use-static-msedge.json`.
+
+### Response to Ctrl-edge stretching
+
+The production UI ran 36 fresh projects per browser. Each source duration ran six times. Every run dragged a clip edge to 125% of the original duration, extended to 150%, and returned to 125% to reuse the earlier render. All 216 releases retained the predicted timeline length, reached the saved state and completed without a blocking progress dialog.
+
+The immediate measurement runs from pointer release to the first animation callback with the drag finished and the timeline unblocked. It measures the opportunity to draw the next frame. The separate render and save timestamps run from the same release to removal of the background progress indicator and then to the browser save confirmation. They are cumulative. The previous live bus test measures audio continuity. Display hardware and headphone latency are outside these observations.
+
+| Browser | Releases | Unblocked p50 | p95 | p99 | Maximum |
+|---|---:|---:|---:|---:|---:|
+| Chrome | 108 | 9.2 ms | 11.4 ms | 11.9 ms | 15.7 ms |
+| Edge | 108 | 9.5 ms | 12.4 ms | 12.7 ms | 12.7 ms |
+
+Both p95 values were below the 33 ms interaction target. The table below uses nearest-rank p50 values for the six observations at each length. Each cell gives Chrome / Edge in milliseconds.
+
+| Original seconds | First edit unblocked | First render ready | First edit saved | Second render ready | Reused audio ready |
+|---:|---:|---:|---:|---:|---:|
+| 2 | 10.2 / 10.5 | 93.5 / 93.4 | 327.0 / 327.8 | 78.1 / 78.8 | 27.5 / 28.0 |
+| 4 | 10.0 / 11.3 | 127.2 / 128.4 | 361.0 / 362.7 | 144.6 / 144.5 | 26.5 / 27.7 |
+| 8 | 9.1 / 8.8 | 241.1 / 228.8 | 507.6 / 507.0 | 245.7 / 228.2 | 25.3 / 24.9 |
+| 12 | 8.6 / 8.7 | 324.0 / 308.1 | 607.3 / 591.7 | 343.5 / 324.8 | 25.2 / 25.3 |
+| 60 | 8.8 / 9.1 | 1,258.5 / 1,246.9 | 1,791.0 / 1,758.9 | 1,461.2 / 1,449.5 | 25.2 / 25.4 |
+| 120 | 8.7 / 9.1 | 2,568.5 / 2,507.2 | 3,375.7 / 3,307.3 | 2,874.9 / 2,813.1 | 25.2 / 25.0 |
+
+For a single pass run `npm run bench:stretch -- --browser=chrome --seconds=2,4,8,12,60,120`. For the reported run the length list was repeated six times in one command per browser. The per-gesture measurements are in `artifacts/improvements/clean-i/artifacts/stretch-chrome.json` and `stretch-msedge.json`.
+
+### One-hour project with dense automation
+
+Chrome used a 692,909,382-byte local project with a one-hour source, 3,600 clips and 18,001 moving automation points. Opening and saving the project took 14.683 s. Three reloads took 6.968, 6.971 and 6.969 s. The measured JavaScript backing stores after each reload stayed at 12,255,659 bytes with 539 DOM nodes and 14 canvases. This is the observed backing-store metric in the page, excluding most process, GPU and browser storage costs.
+
+**Fit song** took 86.7 ms. Opening the dense lane took 852.2 ms. All 14 wheel events applied the new scale by the first animation callback. The p95 interval from browser dispatch to the callback was 13.7 ms. The p95 from the event timestamp to that callback was 43.8 ms, which includes dispatch overhead. The selection close to the end produced 39,824 stereo frames. Independent comparison found zero peak sample error. This was a short export near the end of a full one-hour project.
+
+Run `npm run bench:scale-ui -- --browser=chrome --seconds=3600 --clips=3600 --points=18001 --automation=moving --cycles=3 --path=/mixelry/ --label=scale-hour-chrome`. See `artifacts/improvements/clean-i/artifacts/scale-hour-chrome.json`.
+
+### Over 4 GiB in a portable project and a full mix
+
+Chrome 150 ran the following two tests with separate temporary profiles. They overlapped for part of the transfer and used browser file handles in private test storage. The tests do not time a physical file picker.
+
+**Portable project.** Chrome imported a 4,295,099,110-byte RF64 source, split it at project frame 536,870,851, then reopened and wrote the full three-revision project. The 4,295,102,642-byte portable file carried the independently calculated original media digest. A new browser context at the other address restored it. After closing the source profile and deleting only the generated test original, the recipient reloaded the project and undid the cut. Before transfer, after reload and after Undo, FFmpeg independently decoded precisely the expected 164,584 bytes from the 20,573-frame stereo region spanning the 4 GiB boundary.
+
+| Step | Elapsed |
+|---|---:|
+| Import to confirmed browser save | 75.319 s |
+| Split to saved edit | 0.258 s |
+| Reopen in the first profile | 41.163 s |
+| Full-history portable save | 55.467 s |
+| Restore to a fresh origin | 78.621 s |
+| Reopen after removing the original | 39.905 s |
+| Undo to saved state | 0.335 s |
+
+Run `npm run bench:transfer -- --browser=chrome --rf64`. The report is `artifacts/improvements/clean-i/artifacts/large-transfer.json`. This fixture uses sparse source audio with distinct end-region channel codes. The separate full render below validates a continuous non-silent payload.
+
+**Direct render.** A 48 kHz, 8,193-clip arrangement ran for 536,887,296 stereo frames, equivalent to 3 h 6 min 25.152 s. The first attempt was cancelled and the 17 original destination bytes were preserved. The retry produced a 4,295,098,498-byte RF64 file in 150.177 s, approximately 74.48× real time. The 64-bit size fields matched the file. FFprobe confirmed two channels, 48 kHz, 32-bit float and the intended duration. The SHA-256 of all decoded PCM bytes was `4ade365aac573b4f5406c22340ed8359728ee2d7300734c854507ea098196a8d`, equal to the pre-rendered reference computed from the test codes. See `artifacts/improvements/direct-i.json` and the local diagnostic `artifacts/improvements/rf-render.ts`. It used the same verified build on the local test server. The reference contains no music or user recordings.

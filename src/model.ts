@@ -24,6 +24,8 @@ export type Marker = {
 /** SMF order hints retain otherwise ambiguous event order at a shared tick.
  * smfZero stores the editable positive duration assigned to an instantaneous event. */
 export type Note = {
+  technique?: string
+  harmonyPitch?: number | 'fixed'
   id: ID
   tick: number
   duration: number
@@ -64,6 +66,7 @@ export type Vca = {
   automation: Lane[]
   muted?: boolean
 }
+export type FollowAction = { kind: 'next' | 'stop' } | { kind: 'scene'; sceneId: ID }
 export type Cell = {
   id: string
   trackId: string
@@ -71,6 +74,7 @@ export type Cell = {
   mode: 'toggle' | 'gate' | 'once'
   loop: boolean
   follow?: 'next' | 'stop'
+  followRule?: { a: FollowAction; b?: FollowAction; weight: number }
   cycles: number
   gainDb: number
   mapping?: number
@@ -122,6 +126,7 @@ export type Zone = {
   roundRobin?: number
 }
 export type Instrument = {
+  techniques?: import('./articulations/state').TechniqueMap
   stateVersion?: number
   type: string
   params: Record<string, number>
@@ -147,7 +152,15 @@ export type CommonClip = {
   fadeRange?: { inStart: number; inEnd: number; outStart: number; outEnd: number }
   fadeShape?: 'linear' | 'power' | 'smooth'
 }
+/** Pitch processing on a retained source. Curve positions are fractions of
+ * the render so another duration edit can reuse the original audio. */
+export type ClipPitch = {
+  semitones: number
+  formant?: number
+  points?: { at: number; semitones: number }[]
+}
 export type StretchSource = {
+  pitch?: ClipPitch
   assetId: ID
   rendered: ID
   renderedLength: number
@@ -159,15 +172,22 @@ export type StretchSource = {
   warp?: { frame: number; source: number }[]
 }
 export type AudioClip = CommonClip & {
+  vocalEdit?: import('./analysis/musical/vocal-state').VocalEdit
+  backing?: import('./vocal/backing/state').BackingPrint
+  webclap?: import('./webclap/state').WebClapPrint
+  vstPrint?: import('./webclap/state').WebClapPrint
   kind: 'audio'
   stretchSource?: StretchSource
+  /** When present, time and pitch are linked. Playback speed includes
+   * the inverse of this ratio in addition to the varispeed control. */
+  linkedStretch?: number
   picture?: import('./media/video/types').PictureStyle
   assetId: ID
   offset: number
   speed: number
   reverse?: boolean
   hits?: number[]
-  take?: { group: ID; index: number; rating: number }
+  take?: { group: ID; index: number; rating: number; pass?: number }
   channel?: number
   channelRight?: number
   warp?: { frame: number; source: number }[]
@@ -182,6 +202,8 @@ export type MidiHidden = {
 export type MidiWindow = { before: number; after: number; active?: MidiHidden }
 export type Pattern = { name: string; notes: Note[]; controllers: Controller[]; midiHidden?: MidiHidden }
 export type MidiClip = CommonClip & {
+  harmony?: import('./harmony/state').Follow
+  noteChain?: import('./groove/state').NoteChain
   midiWindow?: MidiWindow
   patternName?: string
   variations?: Pattern[]
@@ -218,6 +240,7 @@ export type MidiInput = {
 }
 export type Playlist = { id: string; name: string; clips: Clip[] }
 export type Track = {
+  patch?: import('./patch/state').PatchSettings
   playlistId?: string
   playlistName?: string
   playlists?: Playlist[]
@@ -254,13 +277,27 @@ export type Track = {
   icon?: string
   macros?: Macro[]
 }
-export type CueMix = { gainDb: number; click?: boolean; tracks: Record<string, { db: number; pre: boolean }> }
+export type CueMix = {
+  name?: string
+  gainDb: number
+  click?: boolean
+  tracks: Record<string, { db: number; pre: boolean }>
+}
 export type Reference = { id: ID; assetId: ID; start: number; offset: number; gainDb: number }
 export type Song = {
+  adr?: import('./adr/state').AdrSheet
+  show?: import('./show/state').Show
+  spatial?: import('./spatial/model').SpatialProfile[]
+  release?: import('./release/state').Release
+  mixerSnapshots?: import('./snapshots/state').Snapshot[]
+  chords?: import('./harmony/state').ChordChange[]
+  grooves?: import('./groove/state').GrooveTemplate[]
+  renderSets?: import('./media/batch/state').Matrix[]
   smf?: { division: number; offset?: number[]; endTick?: number }
   collapsedFolders?: string[]
   references?: Reference[]
   cue?: CueMix
+  cueB?: CueMix
   collection?: Entry[]
   clickSettings?: { accent: number; level: number; highHz: number; lowHz: number; subdivisions: number }
   loopFade?: number
@@ -296,6 +333,7 @@ export type Asset = {
 }
 export type MediaFile = { asset: Asset; blob: Blob; pcm: PCM; paging?: import('./media/residency').PcmPaging }
 export type Revision = {
+  arrangement?: import('./arrangements/state').Arrangement
   id: ID
   parent: ID | null
   label: string

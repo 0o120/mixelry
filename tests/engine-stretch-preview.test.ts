@@ -5,6 +5,7 @@ import { Deck } from '../src/engine/deck'
 import { PageCache, type SourceMap } from '../src/engine/pages'
 import { Renderer } from '../src/engine/render'
 import type { AudioClip, Song } from '../src/model'
+import { previewTiming } from '../src/clip-time'
 
 const ids = new Set(['fixture'])
 
@@ -70,6 +71,29 @@ test('duration preview preserves pitch across native/device rates, opposite ster
   const [l, r] = listen(preview(song, sources), 60000)
   assert.ok(Math.abs(frequency(l, 48000) - 440) < 0.1)
   assert.ok(Math.abs(frequency(r, 48000) - 660) < 0.1)
+})
+
+test('temporary audition uses linked and independent pitch and varispeed without losing stereo coherence', () => {
+  for (const [factor, speed, semitones, expected] of [
+    [1.5, 1, 12, 880],
+    [1.5, 1, 0, 440 / 1.5],
+    [2, 0.75, 12, 660],
+    [0.75, 1, -12, 220],
+  ]) {
+    const { song, sources, clip } = tone(440, factor)
+    const base = { ...clip, length: Math.round(48000 / speed), speed }
+    Object.assign(
+      clip,
+      previewTiming(base, clip, false, { pitch: { semitones }, preservePitch: !!semitones }),
+    )
+    const [l, r] = listen(preview(song, sources), clip.length, 111)
+    const hz = frequency(l, 48000)
+    assert.ok(l.every((x, i) => Number.isFinite(x) && x === -r[i]))
+    assert.ok(
+      Math.abs(1200 * Math.log2(hz / expected)) < 3,
+      JSON.stringify({ factor, speed, semitones, hz, expected }),
+    )
+  }
 })
 
 test('only an explicit temporary selection changes playback and the old varispeed graph returns on cancellation', () => {

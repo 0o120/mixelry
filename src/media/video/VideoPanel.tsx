@@ -663,6 +663,12 @@ export function VideoPanel({ u }: Props) {
             <Type />
             Title
           </Btn>
+          <Btn title="Dialogue and effects" onClick={() => u.open('adr')}>
+            Dialogue and effects
+          </Btn>
+          <Btn title="Picture changes" onClick={() => u.open('conform')}>
+            Picture changes
+          </Btn>
           <select
             value={fps}
             aria-label="Picture frame rate"

@@ -1,6 +1,7 @@
 import { adjacentNote, noteMotion } from '../note-motion'
 import { composePart, distributePart, noteKey, partOf, pianoParts, type Part } from '../parts'
 import { useTouchKeys } from './keys'
+import { ChordLane } from '../harmony/ChordLane'
 import { Expression } from './Expression'
 import { Patterns } from './Alternates'
 import { download } from '../session'
@@ -40,7 +41,11 @@ function drumName(pitch: number) {
 
 export function Piano({ u }: Props) {
   const [together, setTogether] = useState(true)
-  const parts = useMemo(() => pianoParts(u.arrangement, u.selected), [u.arrangement, u.selected])
+  const pointed = u.selected.length ? undefined : u.sourceClip?.id
+  const parts = useMemo(
+    () => pianoParts(u.arrangement, pointed ? [pointed] : u.selected),
+    [u.arrangement, u.selected, pointed],
+  )
   const source = parts[0]
   if (!source)
     return (
@@ -119,7 +124,7 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
   }, [begin, source.id])
   const [scrollY, setScrollY] = useState(0)
   const [editor, setEditor] = useState(false)
-  const held = useRef(new Set<number>())
+  const held = useRef(new Map<number, { preview: boolean; timer?: number }>())
   const touch = useTouchKeys(u, t.id, velocity, channel)
   const rows = drum ? drumRows : noteRows
   const rowH = drum ? 24 : 18
@@ -193,17 +198,31 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
     }
   }
   function release(p: number) {
+    const current = held.current.get(p)
+    if (!current) return
+    window.clearTimeout(current.timer)
     held.current.delete(p)
-    u.midi.keyboard(t.id, p, 0, channel)
+    u.midi.keyboard(t.id, p, 0, channel, current.preview ? 'preview' : 'typing')
   }
   async function audition(p: number, duration?: number) {
-    held.current.add(p)
+    const active = held.current.get(p)
+    if (active && !active.preview) return
+    if (active) release(p)
+    const key: { preview: boolean; timer?: number } = { preview: !!duration }
+    held.current.set(p, key)
+    // Remember a typing gesture at key-down, even during cold audio startup.
+    // Timed piano-roll previews do not belong to the player's performance.
+    if (!duration)
+      u.midi.phrase.receive('typing', t.id, { kind: 'note', pitch: p, velocity, channel }, performance.now())
     if (!globalThis.AudioContext) return
     try {
       await u.transport.resume()
-      if (!held.current.has(p)) return
-      u.midi.keyboard(t.id, p, velocity, channel)
-      if (duration) window.setTimeout(() => release(p), duration)
+      if (held.current.get(p) !== key) return
+      u.midi.keyboard(t.id, p, velocity, channel, 'preview')
+      if (duration)
+        key.timer = window.setTimeout(() => {
+          if (held.current.get(p) === key) release(p)
+        }, duration)
     } catch (e) {
       u.warn(e)
     }
@@ -261,14 +280,11 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
       const i = keys.indexOf(e.key.toLowerCase())
       if (i >= 0 && typing) {
         const p = drum ? drumRows[i % drumRows.length] : 60 + i
-        if (set.has(p)) {
-          set.delete(p)
-          u.midi.keyboard(t.id, p, 0, channel)
-        }
+        if (!set.get(p)?.preview) release(p)
       }
     }
     function panic() {
-      for (const p of set) u.midi.keyboard(t.id, p, 0, channel)
+      for (const p of set.keys()) release(p)
       set.clear()
       u.transport.panic()
     }
@@ -446,6 +462,19 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
         </Btn>
         <Btn title="More note tools" active={editor} onClick={() => setEditor(!editor)}>
           Tools
+        </Btn>
+        <Btn title="Grooves and note chain" active={!!source.noteChain} onClick={() => u.open('groove')}>
+          Grooves
+        </Btn>
+        <Btn
+          title="Chords and harmony"
+          active={!!source.harmony && source.harmony.mode !== 'fixed'}
+          onClick={() => u.open('harmony')}
+        >
+          Chords
+        </Btn>
+        <Btn title="Articulations" active={!!firstNote?.technique} onClick={() => u.open('articulations')}>
+          Articulations
         </Btn>
         <Btn title="Duplicate selected notes" disabled={!firstNote} onClick={duplicate}>
           <Copy />
@@ -651,6 +680,12 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
         )}
         <i style={{ left: x(cursor) }} />
       </div>
+      <ChordLane
+        u={u}
+        head={keyWidth}
+        width={available}
+        roll={{ startTick: c.startTick + origin, scale: scaleX }}
+      />
       <div
         className="roll-area"
         ref={ref}
@@ -868,10 +903,12 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
             <button
               key={n.id}
               data-note={n.id}
+              data-technique={n.technique}
               aria-pressed={selectedKeys.has(n.id)}
               className={'note' + (selectedKeys.has(n.id) ? ' chosen' : '')}
               title={
                 noteName(n.pitch) +
+                (n.technique ? ' · ' + n.technique : '') +
                 ' · tick ' +
                 n.tick +
                 ' · velocity ' +
@@ -880,6 +917,7 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
               }
               aria-label={
                 noteName(n.pitch) +
+                (n.technique ? ' · ' + n.technique : '') +
                 ' note, tick ' +
                 Math.round(n.tick) +
                 ', velocity ' +
@@ -1022,6 +1060,7 @@ function Roll({ u, parts, joint, toggle }: Props & { parts: Part[]; joint: boole
               }}
             >
               {n.duration * scaleX > 28 && noteName(n.pitch)}
+              {n.technique && n.duration * scaleX > 54 && ' · ' + n.technique}
               <i data-resize="yes" title="Resize note" />
             </button>
           ))}

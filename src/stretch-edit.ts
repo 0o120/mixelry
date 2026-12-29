@@ -13,6 +13,7 @@ import {
 
 export type Edge = 'start' | 'end'
 export type EdgePreview = {
+  displayRatio?: number
   clips: Map<string, Clip>
   ratio: number
   length: number
@@ -223,18 +224,21 @@ export function sourceWindow(c: AudioClip, assets: Assets, forTrim = false): Aud
  * endpoints are invariant, including cuts between two project samples. */
 export function originalSlice(c: AudioClip, view: AudioClip) {
   const r = c.stretchSource
-  if (!r || r.rendered !== c.assetId) return view
-  const length = Math.max(1, Math.round((view.length * r.length) / r.renderedLength))
+  const ratio = r && r.rendered === c.assetId ? r.length / r.renderedLength : 1
+  if (!r && c.speed === 1) return view
+  // Undo the player's rate as well as the print's duration change. This
+  // keeps the native endpoints fixed on a varispeed clip or a partial cut.
+  const length = Math.max(1, Math.round(view.length * c.speed * ratio))
   const result = { ...view, length, speed: (view.speed * view.length) / length }
   if (view.warp) result.warp = view.warp.map((p) => ({ ...p, frame: (p.frame * length) / view.length }))
   delete result.stretchSource
+  delete result.linkedStretch
   return result
 }
 
 export function originalInput(c: AudioClip, assets: Assets) {
   const whole = stretchRoot(c)
   if (whole !== c) return whole
-  if (!c.stretchSource) return c
   return originalSlice(c, sourceWindow(c, assets))
 }
 

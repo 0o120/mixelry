@@ -1,4 +1,4 @@
-import type { Effect, Lane, Range } from '../model'
+import type { Effect, Lane, Range, Song } from '../model'
 import { effectSpecs, prepareEffect, type Processor, type Stereo } from './effects'
 import { bound, envelope, type Envelope } from './math'
 import type { TempoMap } from './time'
@@ -133,7 +133,7 @@ class Branch {
         }
       }
     }
-    this.dsp.process(target, this.sideBuffer ?? this.side, n, frame, step)
+    this.dsp.process(target, this.sideBuffer ?? this.side, n, frame, step, outputFrame)
     if (this.wet && this.dry) {
       for (let i = 0; i < n; i++) {
         const wet = bound(this.wet.at(outputFrame + step * i), 0, 1)
@@ -221,6 +221,7 @@ export class Rack {
     tempo: TempoMap,
     input: number,
     sources: SourceMap,
+    chords?: Song['chords'],
   ) {
     let prefix = 0
     for (let i = 0; i < effects.length;) {
@@ -230,7 +231,7 @@ export class Rack {
       do {
         const fx = effects[i++]
         const wet = envelope(lanes, 'fx:' + fx.id + ':wet', tempo, fx.wet ?? effectSpecs[fx.type]?.wet ?? 1)
-        const dsp = prepareEffect(wet ? { ...fx, wet: 1 } : fx, rate, lanes, tempo, sources)
+        const dsp = prepareEffect(wet ? { ...fx, wet: 1 } : fx, rate, lanes, tempo, sources, chords)
         if (dsp) {
           const side = fx.sidechain ? buses.get(fx.sidechain) : undefined
           if (side) input = Math.max(input, side.latency - prefix)
@@ -289,7 +290,10 @@ export class Rack {
       const input = wrap(frame - group.offset * step, loop)
       for (let j = 0; j < list.length; j++) {
         const branch = list[j]
-        const t = branch.wet ? wrap(frame - (group.offset + branch.dsp.latency) * step, loop) : input
+        const t =
+          branch.wet || branch.dsp.vocal
+            ? wrap(frame - (group.offset + branch.dsp.latency) * step, loop)
+            : input
         branch.process(bus, n, input, step, t)
       }
       if (list.length > 1 && group.monitor) {

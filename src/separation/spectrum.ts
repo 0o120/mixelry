@@ -1,4 +1,4 @@
-import { BINS, ELEMENTS, FFT_SIZE, HOP, WINDOWS, type Predictions } from './model'
+import { BINS, ELEMENTS, FFT_SIZE, HOP, WINDOWS, type Predictions, type FourPredictions } from './model'
 
 /** Fixed 4096-point complex FFT. Tables and work buffers live only in the
  * estimator's worker, independent of the real-time engine. */
@@ -70,9 +70,16 @@ export class SpectralBlock {
     { length: FFT_SIZE },
     (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_SIZE),
   )
-  private readonly real = new Float32Array(ELEMENTS)
-  private readonly imag = new Float32Array(ELEMENTS)
+  private readonly width: number
+  private readonly real: Float32Array
+  private readonly imag: Float32Array
   private readonly magnitude = new Float32Array(ELEMENTS)
+
+  constructor(fullBand = false) {
+    this.width = fullBand ? FFT_SIZE / 2 + 1 : BINS
+    this.real = new Float32Array(this.width * WINDOWS * 2)
+    this.imag = new Float32Array(this.real.length)
+  }
 
   analyze(input: Float32Array[], count: number) {
     const { real, imag } = this.fft
@@ -85,12 +92,13 @@ export class SpectralBlock {
         imag.fill(0)
         for (let n = 0; n < FFT_SIZE; n++) real[n] = plane[start + n] * this.window[n]
         this.fft.run(false)
-        for (let bin = 0; bin < BINS; bin++) {
+        const storage = (WINDOWS * channel + frame) * this.width
+        for (let bin = 0; bin < this.width; bin++) {
           const r = real[bin],
             q = imag[bin]
-          this.real[dest + bin] = r
-          this.imag[dest + bin] = q
-          this.magnitude[dest + bin] = Math.sqrt(r * r + q * q)
+          this.real[storage + bin] = r
+          this.imag[storage + bin] = q
+          if (bin < BINS) this.magnitude[dest + bin] = Math.sqrt(r * r + q * q)
         }
       }
     }
@@ -101,7 +109,7 @@ export class SpectralBlock {
   }
 
   synthesize({ vocals, accompaniment }: Predictions, count: number) {
-    if (vocals.length !== ELEMENTS || accompaniment.length !== ELEMENTS)
+    if (this.width !== BINS || vocals.length !== ELEMENTS || accompaniment.length !== ELEMENTS)
       throw new Error('Unexpected model output length.')
     const { real, imag } = this.fft
     const length = (count - 1) * HOP + FFT_SIZE
@@ -131,5 +139,50 @@ export class SpectralBlock {
       }
     }
     return out
+  }
+
+  /** Four graph magnitudes share a denominator. Above the learned bins
+   * extend each mask by its mean for this channel and frame. The fourth
+   * output is the native-rate residual after overlap and resampling. */
+  synthesizeFour(prediction: FourPredictions, count: number) {
+    const graphs = [prediction.vocals, prediction.drums, prediction.bass, prediction.other]
+    if (this.width !== FFT_SIZE / 2 + 1 || graphs.some((v) => v.length !== ELEMENTS))
+      throw Error('Unexpected four-part model output length.')
+    const length = (count - 1) * HOP + FFT_SIZE
+    const output = Array.from({ length: 3 }, () => [new Float32Array(length), new Float32Array(length)])
+    const denominator = new Float64Array(BINS)
+    const { real, imag } = this.fft
+    for (let channel = 0; channel < 2; channel++) {
+      for (let frame = 0; frame < count; frame++) {
+        const offset = index(channel, frame)
+        const storage = (WINDOWS * channel + frame) * this.width
+        denominator.fill(1e-10)
+        for (const graph of graphs) {
+          for (let k = 0; k < BINS; k++) {
+            const value = graph[offset + k]
+            if (!Number.isFinite(value)) throw Error('Invalid four-part model prediction.')
+            denominator[k] += value * value
+          }
+        }
+        for (let role = 0; role < output.length; role++) {
+          const graph = graphs[role]
+          let sum = 0
+          for (let k = 0; k < this.width; k++) {
+            const mask = k < BINS ? (graph[offset + k] ** 2 + 2.5e-11) / denominator[k] : sum / BINS
+            if (k < BINS) sum += mask
+            real[k] = this.real[storage + k] * mask
+            imag[k] = this.imag[storage + k] * mask
+            if (k > 0 && k < FFT_SIZE / 2) {
+              real[FFT_SIZE - k] = real[k]
+              imag[FFT_SIZE - k] = -imag[k]
+            }
+          }
+          this.fft.run(true)
+          const plane = output[role][channel]
+          for (let i = 0; i < FFT_SIZE; i++) plane[frame * HOP + i] += (real[i] * this.window[i]) / 1.5
+        }
+      }
+    }
+    return output
   }
 }

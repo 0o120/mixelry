@@ -5,8 +5,10 @@ import { clipSelection, sliceClip, update } from './domain'
 import { originalInput, originalSlice, sourceWindow, resized, type EdgePreview } from './stretch-edit'
 import type { AudioClip, Clip, Song, MediaFile } from './model'
 import type { Studio } from './studio'
+import { clipTiming, planTime, previewTiming, type TimeChange, type TimePlan } from './clip-time'
 
 type Request = {
+  change?: TimeChange
   applied?: boolean
   repeat?: EdgeLoop
   previewAudio?: Set<string>
@@ -197,20 +199,24 @@ export class StretchQueue {
           : 'Cancelled the last pending stretch or trim',
       )
   }
-  submit(initial: Clip[], preview: EdgePreview): Promise<boolean> {
+  submit(initial: Clip[], preview: EdgePreview, change?: TimeChange): Promise<boolean> {
     const u = this.u
     if (u.edgePreview === preview) u.edgePreview = undefined
     const targets = new Map<string, Clip>()
     for (const c of initial) {
       const next = preview.clips.get(c.id)
-      if (!next || (!preview.repeat && c.start === next.start && next.length === c.length)) continue
+      if (!next || (!change && !preview.repeat && c.start === next.start && next.length === c.length))
+        continue
       // Scale a fresh original for monitoring, never resample a previous
       // stretch or let a pitch-changing temporary clip enter the project.
       const view =
         c.kind === 'audio' && !preview.trim
           ? resized(sourceWindow(c, u.project.assets), next.start, next.length, u.map)
           : next
-      targets.set(c.id, view)
+      targets.set(
+        c.id,
+        c.kind === 'audio' && view.kind === 'audio' ? previewTiming(c, view, !!preview.trim, change) : view,
+      )
     }
     if (!targets.size || u.job || !u.writable() || u.timingLocked || u.live.open) {
       if (u.live.open) u.warn('Return to the arrangement before stretching clips.')
@@ -226,6 +232,7 @@ export class StretchQueue {
         initial.filter((c) => c.kind === 'audio' && (c.stretchSource || this.has(c.id))).map((c) => c.id),
       ),
       preview.repeat,
+      change,
     )
   }
   private queue(
@@ -235,12 +242,14 @@ export class StretchQueue {
     edit?: QueuedEdit,
     previewAudio?: Set<string>,
     repeat?: EdgeLoop,
+    change?: TimeChange,
   ) {
     let resolve!: (ok: boolean) => void
     const done = new Promise<boolean>((f) => {
       resolve = f
     })
     this.tasks.push({
+      change,
       id: this.u.project.id,
       previewAudio,
       repeat,
@@ -306,6 +315,7 @@ export class StretchQueue {
       throw Error('The selected clips are no longer available.')
     const targets = new Map<string, Clip>(),
       audio: AudioClip[] = []
+    const plans = new Map<string, TimePlan>()
     for (const { clip: c } of current) {
       const requested = task.targets.get(c.id)!
       const range = { start: requested.start, end: requested.start + requested.length }
@@ -331,7 +341,15 @@ export class StretchQueue {
         if (c.kind === 'audio') audio.push(originalInput(c, session.assets))
       }
     }
-    for (const source of audio) checkStretchGeometry(source, session.assets[source.assetId])
+    const byId = new Map(current.map(({ clip }) => [clip.id, clip]))
+    for (const source of audio) {
+      const asset = session.assets[source.assetId]
+      checkStretchGeometry(source, asset)
+      const c = byId.get(source.id)
+      const target = targets.get(source.id)
+      if (c?.kind !== 'audio' || target?.kind !== 'audio') throw Error('Missing stretch source.')
+      plans.set(source.id, planTime(c, source, target, asset.rate, task.change, task.trim))
+    }
     let files: MediaFile[] = [],
       detail = ''
     if (audio.length) {
@@ -340,16 +358,22 @@ export class StretchQueue {
         : (await import('./stretch-groups')).printStretches
       signal.throwIfAborted()
       let last = 0
-      const result = await printStretches(u, audio, targets, {
-        signal,
-        progress: (f) => {
-          if (!signal.aborted && performance.now() - last > 70) {
-            last = performance.now()
-            task.progress = f
-            u.notify()
-          }
+      const result = await printStretches(
+        u,
+        audio,
+        targets,
+        {
+          signal,
+          progress: (f) => {
+            if (!signal.aborted && performance.now() - last > 70) {
+              last = performance.now()
+              task.progress = f
+              u.notify()
+            }
+          },
         },
-      })
+        plans,
+      )
       files = result.files
       const { linked, restored } = result
       detail =
@@ -385,11 +409,13 @@ export class StretchQueue {
       u.edit(
         task.repeat
           ? 'Repeat clip'
-          : task.trim
-            ? 'Trim clip'
-            : targets.size === 1
-              ? 'Stretch clip'
-              : 'Stretch selected clips',
+          : task.change
+            ? 'Clip time and pitch'
+            : task.trim
+              ? 'Trim clip'
+              : targets.size === 1
+                ? 'Stretch clip'
+                : 'Stretch selected clips',
         (s) => {
           const wanted = new Set(targets.keys())
           for (const track of s.tracks)
@@ -410,16 +436,28 @@ export class StretchQueue {
       this.committing = false
     }
     if (before === u.project.head) throw Error('The clip edit could not be saved.')
-    if (!task.trim && this.tasks.length === 1)
-      u.alert(
-        'Stretched ' +
-          targets.size +
-          (targets.size === 1 ? ' clip' : ' clips') +
-          ' · ' +
-          Number((task.ratio * 100).toFixed(2)) +
-          '% · pitch preserved' +
-          detail,
+    if (!task.trim && this.tasks.length === 1) {
+      const first = targets.values().next().value
+      const state = first?.kind === 'audio' && targets.size === 1 ? clipTiming(first) : undefined
+      const linked = Array.from(targets.values()).some(
+        (c) => c.kind === 'audio' && c.linkedStretch !== undefined,
       )
+      const pitch =
+        first?.kind === 'audio' && first.stretchSource?.pitch?.points?.length && targets.size === 1
+          ? ' · pitch curve'
+          : state?.semitones
+            ? ' · ' + state.semitones + ' st'
+            : linked
+              ? ' · pitch follows speed'
+              : audio.length
+                ? ' · pitch preserved'
+                : ''
+      const label = state
+        ? 'Time stretch '
+        : targets.size + ' ' + (targets.size === 1 ? 'clip' : 'clips') + ' · '
+      if (linked && detail === ' · original audio restored') detail = ''
+      u.alert(label + Number(((state?.stretch ?? task.ratio) * 100).toFixed(2)) + '%' + pitch + detail)
+    }
   }
 }
 

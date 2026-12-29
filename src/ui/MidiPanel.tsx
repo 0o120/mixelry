@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Btn, Dialog, Field, type Props } from './common'
 import type { MappedAction } from '../controller'
 import { remember } from '../studio'
+import { PhraseSettings } from '../phrase/PhrasePanel'
 
 function ClockInput({ u }: Props) {
   const m = u.midi,
@@ -200,6 +201,20 @@ export function MidiPanel({ u }: Props) {
                     />{' '}
                     Send transport clock (24 PPQN)
                   </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={m.techniquesEnabled}
+                      disabled={!m.canSendTechniques}
+                      onChange={(e) => m.setTechniques(e.target.checked)}
+                    />{' '}
+                    Send mapped articulation triggers
+                  </label>
+                  <small>
+                    {m.canSendTechniques
+                      ? 'Allow this project to send switch notes, mapped controllers and channels to this output for this session. Confirm the library and key range first.'
+                      : 'Mapped output requires a connected port that can cancel scheduled messages.'}
+                  </small>
                   <p>
                     Output follows the chosen instrument track on Play. Timing depends on the browser, driver
                     and device.
@@ -232,6 +247,16 @@ export function MidiPanel({ u }: Props) {
                 ))}
             </select>
           </Field>
+          <div className="between">
+            <Btn title="Keep last phrase" onClick={m.phrase.open}>
+              Keep last phrase
+            </Btn>
+            <small>MIDI history · {m.phrase.enabled ? 'On' : 'Off'}</small>
+          </div>
+          <details>
+            <summary>MIDI history settings</summary>
+            <PhraseSettings u={u} />
+          </details>
         </div>
         <div className="stack">
           <h3>Controller mapping</h3>

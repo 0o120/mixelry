@@ -1,8 +1,9 @@
 import { useState, useRef, useLayoutEffect, useMemo } from 'react'
 import { ArrowRight, MoveHorizontal } from 'lucide-react'
 import { clock } from '../domain'
-import { RATE, type Clip } from '../model'
-import { scaleAtEdge, stretchRoot, stretchBounds, type Edge } from '../stretch-edit'
+import { RATE } from '../model'
+import { scaleAtEdge, stretchBounds, type Edge } from '../stretch-edit'
+import { clipTiming } from '../clip-time'
 import { stretchSelection } from '../stretch-command'
 import { stretchInputs } from './stretch'
 import { Btn, Dialog, Field, type Props } from './common'
@@ -10,14 +11,14 @@ import { message } from '../studio'
 
 type Unit = 'percent' | 'seconds' | 'frames'
 const percent = (ratio: number) => Number((ratio * 100).toFixed(6))
-function format(n: number, unit: Unit, anchor: Clip) {
+function format(n: number, unit: Unit, basis: number) {
   if (unit === 'frames') return String(n)
   if (unit === 'seconds') return String(Number((n / RATE).toFixed(9)))
-  return String(Number(((n * 100) / anchor.length).toFixed(10)))
+  return String(Number(((n * 100) / basis).toFixed(10)))
 }
 export function StretchDialog({ u }: Props) {
   const [unit, setUnit] = useState<Unit>('percent'),
-    [value, setValue] = useState('100')
+    [value, setValue] = useState<string>()
   const [edge, setEdge] = useState<Edge>('end')
   const [failure, setFailure] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -40,8 +41,11 @@ export function StretchDialog({ u }: Props) {
         <p role="alert">{selection.error ?? 'Select clips in the arrangement first.'}</p>
       </Dialog>
     )
-  const n = Number(value)
-  const requested = unit === 'percent' ? (n * anchor.length) / 100 : unit === 'seconds' ? n * RATE : n
+  const single = clips.length === 1 && anchor.kind === 'audio' ? clipTiming(anchor) : undefined
+  const basis = anchor.length / (single?.stretch ?? 1)
+  const input = value ?? format(anchor.length, unit, basis)
+  const n = Number(input)
+  const requested = unit === 'percent' ? (n * basis) / 100 : unit === 'seconds' ? n * RATE : n
   const frames = Math.round(requested)
   const { lo, hi } = stretchBounds(clips, edge)
   const ratio = frames / anchor.length
@@ -53,13 +57,17 @@ export function StretchDialog({ u }: Props) {
       : limit
         ? edge === 'start' && ratio > hi && hi < 16
           ? 'A clip would begin before the project. Keep the left edge fixed or shorten the duration.'
-          : 'Choose a duration between ' + percent(lo) + '% and ' + percent(hi) + '%.'
+          : 'Choose a duration between ' +
+            percent((lo * anchor.length) / basis) +
+            '% and ' +
+            percent((hi * anchor.length) / basis) +
+            '%.'
         : ''
-  const original = anchor.kind === 'audio' ? stretchRoot(anchor) : anchor
+  const original = single?.originalLength ?? anchor.length
   const count = clips.length
   const start = edge === 'start' ? anchor.start + anchor.length - frames : anchor.start
   function changeUnit(next: Unit) {
-    setValue(format(error ? anchor!.length : frames, next, anchor!))
+    setValue(format(error ? anchor!.length : frames, next, basis))
     setUnit(next)
     setFailure('')
   }
@@ -89,11 +97,11 @@ export function StretchDialog({ u }: Props) {
       title="Stretch selected clips"
       footer={
         <div className="flex">
-          {count === 1 && original.length !== anchor.length && (
+          {single && original !== anchor.length && (
             <Btn
               title="Original duration"
               onClick={() => {
-                setValue(String(original.length))
+                setValue(String(original))
                 setUnit('frames')
                 setFailure('')
               }}
@@ -127,16 +135,27 @@ export function StretchDialog({ u }: Props) {
           <strong>{error ? '—' : clock(frames)}</strong>
         </div>
         <span>
-          {error ? 'Check the duration' : frames.toLocaleString() + ' frames · ' + percent(ratio) + '%'}
+          {error
+            ? 'Check the duration'
+            : frames.toLocaleString() + ' frames · ' + percent(frames / basis) + '%'}
+          {single && !error && ' · ' + ((single.varispeed * basis) / frames).toFixed(3) + '× effective speed'}
         </span>
       </div>
       <div className="stretch-input">
-        <Field label="New length">
+        <Field
+          label={
+            unit === 'percent'
+              ? single
+                ? 'Time stretch (% of original)'
+                : 'Length (% of current)'
+              : 'New length'
+          }
+        >
           <input
             ref={field}
             type="number"
             step={unit === 'frames' ? 1 : 'any'}
-            value={value}
+            value={input}
             aria-label="New clip length"
             aria-invalid={!!error}
             onChange={(e) => {
@@ -183,8 +202,14 @@ export function StretchDialog({ u }: Props) {
       ) : (
         <p role="status">
           From {clock(start)} to {clock(start + frames)}.{' '}
-          {count > 1 ? 'All selected clips scale by the same percentage. ' : ''}Audio keeps its pitch. MIDI
-          notes and controllers follow the new timing.
+          {count > 1
+            ? 'Each clip scales from its current length and keeps its own pitch mode.'
+            : !single
+              ? 'MIDI notes and controllers follow the new timing.'
+              : (single.preservePitch ? 'Pitch stays fixed.' : 'Pitch follows the speed change.') +
+                (Math.abs(single.varispeed - 1) > 0.00005
+                  ? ' Varispeed stays at ' + Number(single.varispeed.toFixed(4)) + '×.'
+                  : '')}
         </p>
       )}
     </Dialog>

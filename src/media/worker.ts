@@ -1,4 +1,5 @@
 import { decodeFile, encodeRecording } from './decode'
+import { hashBlob } from '../storage/hash'
 import type { OutputWriter } from './encode'
 import type { Request, Result, WorkerMessage } from './types'
 
@@ -33,6 +34,30 @@ self.onmessage = async (event: MessageEvent<Request>) => {
   }
   try {
     let value: Result
+    if (request.op === 'portablePrint') {
+      return send({
+        type: 'result',
+        value: await (await import('../portable-print/render')).renderPrints(request, job),
+      })
+    }
+    if (request.op === 'batchInputs') {
+      return send({
+        type: 'result',
+        value: (await import('./batch/inputs')).batchInputs(request.song, request.files),
+      })
+    }
+    if (request.op === 'batchVerify') {
+      return send({
+        type: 'result',
+        value: await (await import('./batch/verify')).verifyBatch(request.files, job),
+      })
+    }
+    if (request.op === 'batchHash') {
+      return send({
+        type: 'result',
+        value: await hashBlob(request.file, job),
+      })
+    }
     if (request.op === 'markers') {
       const { renderMarkers } = await import('./markers')
       value = await renderMarkers(request, job, request.port ? directWriter(request.port) : undefined)

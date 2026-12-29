@@ -9,6 +9,10 @@ export class FadeHistory {
   readonly right = new Float32Array(BLOCK)
   readonly cueL = new Float32Array(BLOCK)
   readonly cueR = new Float32Array(BLOCK)
+  cueBL?: Float32Array
+  cueBR?: Float32Array
+  private bx?: Float32Array
+  private by?: Float32Array
   private readonly a: Float32Array
   private readonly b: Float32Array
   private readonly x: Float32Array
@@ -24,6 +28,15 @@ export class FadeHistory {
   reset() {
     this.cursor = this.remaining = 0
   }
+  /** Prepared on graph messages only. A project using one cue retains
+   * its original scratch allocation. */
+  enableB() {
+    if (this.cueBL) return
+    this.cueBL = new Float32Array(BLOCK)
+    this.cueBR = new Float32Array(BLOCK)
+    this.bx = new Float32Array(this.a.length)
+    this.by = new Float32Array(this.a.length)
+  }
   mix(
     left: Float32Array,
     right: Float32Array,
@@ -31,6 +44,8 @@ export class FadeHistory {
     count: number,
     cueL?: Float32Array,
     cueR?: Float32Array,
+    cueBL?: Float32Array,
+    cueBR?: Float32Array,
   ) {
     const n = Math.min(count, this.remaining)
     for (let i = 0; i < n; i++) {
@@ -43,14 +58,31 @@ export class FadeHistory {
         cueL[j] += (this.x[k] - cueL[j]) * weight
         cueR[j] += (this.y[k] - cueR[j]) * weight
       }
+      if (cueBL && cueBR && this.bx && this.by) {
+        cueBL[j] += (this.bx[k] - cueBL[j]) * weight
+        cueBR[j] += (this.by[k] - cueBR[j]) * weight
+      }
     }
   }
   read(previous: Renderer, count: number, preview: boolean) {
     this.cueL.fill(0, 0, count)
     this.cueR.fill(0, 0, count)
+    this.cueBL?.fill(0, 0, count)
+    this.cueBR?.fill(0, 0, count)
     // Suppress the recording tap. A transition changes monitoring only.
-    previous.render(this.left, this.right, 0, count, preview, true, this.cueL, this.cueR)
-    this.mix(this.left, this.right, 0, count, this.cueL, this.cueR)
+    previous.render(
+      this.left,
+      this.right,
+      0,
+      count,
+      preview,
+      true,
+      this.cueL,
+      this.cueR,
+      this.cueBL,
+      this.cueBR,
+    )
+    this.mix(this.left, this.right, 0, count, this.cueL, this.cueR, this.cueBL, this.cueBR)
   }
   retain(previous: Renderer, count: number, preview: boolean, loop?: Range) {
     let position = 0
@@ -69,6 +101,10 @@ export class FadeHistory {
         this.b[position] = this.right[i]
         this.x[position] = this.cueL[i]
         this.y[position] = this.cueR[i]
+        if (this.cueBL && this.cueBR) {
+          this.bx![position] = this.cueBL[i]
+          this.by![position] = this.cueBR[i]
+        }
       }
     }
     this.cursor = 0

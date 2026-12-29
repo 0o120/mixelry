@@ -1,4 +1,5 @@
 import type { Effect, Instrument, Song, Track } from '../model'
+import { grooveLibrary, validateChain } from '../groove/state'
 import { runtimeState } from '../processor-state'
 import { isModal, modalHost, modalKey, MODAL_BANK_BYTES, MODAL_SCRATCH_BYTES } from './modal'
 import { BANDLIMIT_BYTES, PHASE_BANK_BYTES } from './bandlimit'
@@ -14,6 +15,7 @@ import { controlled, effectActive, oversampleFactor, oversamplingLatency } from 
  * processor. Numeric arrays only. Object, codec and driver overhead are
  * deliberately excluded. Counts never include paths, names or metadata. */
 export function estimateResources(song: Song, sources: SourceMap, rate = song.rate) {
+  let grooves: ReturnType<typeof grooveLibrary> | undefined
   const used = new Set<string>()
   let clips = 0,
     notes = 0,
@@ -36,6 +38,7 @@ export function estimateResources(song: Song, sources: SourceMap, rate = song.ra
     phaseBanks = new Set<number>()
   let sourceTables = 0,
     modeScratch = 0,
+    pressureBytes = 0,
     radial = false
   function instrument(inst: Instrument, depth = 0) {
     if (depth > 8) throw new Error('Instrument layers exceed the supported depth')
@@ -61,6 +64,11 @@ export function estimateResources(song: Song, sources: SourceMap, rate = song.ra
     processors++
     const p = e.params
     switch (e.type) {
+      case 'vocalTune':
+        // Reserve one freestanding Wasm instance, PCM buffers and history.
+        insertBytes += 132 * 1024 + 5 * Math.ceil(0.016 * rate) * 8
+        if (e.params.follow && song.chords) insertBytes += song.chords.length * 10
+        break
       case 'delay': {
         const span = controlled(track, 'fx:' + e.id + ':time') ? 2 : bound(p.time ?? 0.25, 0.001, 2)
         insertBytes += (Math.ceil(span * rate) + 1) * 8
@@ -109,6 +117,8 @@ export function estimateResources(song: Song, sources: SourceMap, rate = song.ra
   }
   for (const track of [...song.tracks, song.master]) {
     activeRoutes += track.sends.length
+    if (track.patch?.pressure && track.kind === 'instrument')
+      pressureBytes += 128 * Float64Array.BYTES_PER_ELEMENT
     for (const c of track.clips) {
       if (c.kind === 'audio') {
         used.add(c.assetId)
@@ -128,6 +138,12 @@ export function estimateResources(song: Song, sources: SourceMap, rate = song.ra
           }
           if (c.warp?.length || (step === 1 && source.rate * c.speed > rate)) radial = true
         }
+      } else if (c.noteChain && !c.muted) {
+        // Include the maximum generated population without allocating
+        // transformed notes or booking JS object sizes as native buffers.
+        grooves ??= grooveLibrary(song.grooves)
+        const projected = validateChain(c.noteChain, grooves, c)
+        notes += Math.max(c.notes.length, projected.notes)
       } else notes += c.notes.length
       clips++
     }
@@ -145,10 +161,22 @@ export function estimateResources(song: Song, sources: SourceMap, rate = song.ra
   }
   const cacheBudget = streams ? DEFAULT_CACHE_BYTES : 0
   const channelBytes = (song.tracks.length + 1) * BLOCK * 16
-  const voiceBytes = modeScratch + modeBanks.size * MODAL_BANK_BYTES + phaseBanks.size * PHASE_BANK_BYTES
+  // A stereo Float64 send and sum per configured bus. Device buffers
+  // and the graph-specific alignment lines are additional costs.
+  let cueRoutes = 0,
+    cueScratchBytes = 0
+  for (const mix of [song.cue, song.cueB])
+    if (mix) {
+      const n = Object.keys(mix.tracks).length
+      cueRoutes += n
+      cueScratchBytes += (n + 1) * BLOCK * 16
+    }
+  if (song.cueB) cueScratchBytes += (BLOCK + Math.max(1, Math.round(rate * 0.006))) * 8
+  const voiceBytes =
+    modeScratch + modeBanks.size * MODAL_BANK_BYTES + phaseBanks.size * PHASE_BANK_BYTES + pressureBytes
   const tableBytes =
     sourceTables + (radial ? radialBytes() : 0) + BANDLIMIT_BYTES + OSCILLATOR_BYTES + SAMPLE_TABLE_BYTES
-  const workletBytes = channelBytes + residentBytes + insertBytes + voiceBytes + tableBytes
+  const workletBytes = channelBytes + residentBytes + insertBytes + voiceBytes + tableBytes + cueScratchBytes
   if (workletBytes > 256 * 1024 ** 2)
     warnings.push(
       'Large resident audio graph. Close unused projects or consolidate shorter regions before adding more sources.',
@@ -169,6 +197,8 @@ export function estimateResources(song: Song, sources: SourceMap, rate = song.ra
     processors,
     voices,
     activeRoutes,
+    cueRoutes,
+    cueScratchBytes,
     streams,
     residentBytes,
     previewBytes,

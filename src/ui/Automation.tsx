@@ -22,7 +22,7 @@ export function Automation({ u }: Props) {
   const { ref, w, h } = useSize<HTMLDivElement>()
   const [chosen, setChosen] = useState<number[]>([])
   const [copy, setCopy] = useState<Point[]>([])
-  const selected = t.clips.find((c) => c.id === u.selected[0])
+  const selected = t.clips.find((c) => c.id === (u.selected[0] ?? u.pointed))
   const info = targets(t)
   if (selected && !t.locked)
     info.push({
@@ -269,6 +269,9 @@ export function Automation({ u }: Props) {
           }
         >
           LFO
+        </Btn>
+        <Btn title="Mixer snapshots" onClick={() => u.open('snapshots')}>
+          Snapshots
         </Btn>
         <Btn title="Add point at playhead" onClick={() => add(local(u.cursor()), valueAt(local(u.cursor())))}>
           <Plus />

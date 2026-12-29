@@ -3,8 +3,10 @@ import type { PointerEvent } from 'react'
 import type { Studio } from '../studio'
 import { RATE, type Clip, type Track } from '../model'
 import { clipTransfer } from '../clip-move'
+import { rangeDragIds } from '../range-edit'
 import { beginStretch } from './stretch'
 import { edgeDrag } from './edgeDrag'
+import { beginTimePointer } from './time-pointer'
 import { slide } from '../slide'
 import { matchedClips } from '../folders'
 import { clamp, findClip, sliceClip, slip, clipSelection } from '../domain'
@@ -31,8 +33,7 @@ export function beginClipDrag(
   const ppf = u.pps / RATE,
     left = (c.start - u.origin) * ppf,
     end = left + c.length * ppf
-  const x = Math.max(0, left),
-    active = u.selected.includes(c.id)
+  const active = u.selected.includes(c.id)
   if (e.button !== 0) return
   if (u.edgePreview) return
   e.currentTarget.focus({ preventScroll: true })
@@ -54,6 +55,13 @@ export function beginClipDrag(
           : undefined
   const pointed = (e.target as HTMLElement).dataset.grip
   const grip = narrow ? atEdge : (pointed ?? atEdge)
+  const title = dense ? e.clientY - hit.top < 13 : !!(e.target as Element).closest('.clip-title')
+  if (!grip && !title && !(control && !e.altKey && end - left < 8 && left >= 0 && end <= w))
+    return beginTimePointer(e, u, false, t.id, c.id)
+  const before = u.selectionSnapshot()
+  const { region, clips: old } = before
+  u.clearEditRange()
+  u.pointed = u.pasteRow = undefined
   if (control && !e.altKey) {
     const edge =
       atEdge ??
@@ -69,15 +77,16 @@ export function beginClipDrag(
       (grip === 'end' && u.edgeRepeat && !(c.kind === 'audio' && c.picture) && !u.timingLocked))
   )
     return beginStretch(e, u, t, c, grip, true)
-  const old = u.selected.slice()
-  const oldTrack = u.trackId,
-    oldNotes = u.noteSelection
   const toggle = !grip && !e.altKey && (control || e.shiftKey)
   const copying = !grip && e.altKey && !control
   const fixedTime = e.shiftKey && (copying || control)
   const sliding =
     e.shiftKey && e.altKey && (control || grip === 'start' || grip === 'end') && c.kind === 'audio'
-  if (sliding) u.select(t.id, c.id)
+  const rangeIds =
+    region && title && !grip && !(control && e.altKey) ? rangeDragIds(u.arrangement, region, c) : undefined
+  // A click selects this title alone. Only promote the range to whole
+  // clips when the pointer has crossed the drag threshold below.
+  if (sliding || rangeIds) u.select(t.id, c.id)
   else if (!active) u.select(t.id, c.id, toggle && control && !e.shiftKey)
   else {
     u.trackId = t.id
@@ -91,7 +100,7 @@ export function beginClipDrag(
   const linked = matchedClips(arrangement, t, c.id).filter((k) => u.selected.includes(k))
   const originals = linked.map((key) => findClip(arrangement, key)!.clip)
   const origin = u.origin
-  const ids = u.selected
+  const ids = rangeIds ?? u.selected
   const motion = !grip && !sliding ? clipTransfer(arrangement, ids, t.id, u.map, copying) : undefined
   const primary = motion?.selected[ids.indexOf(c.id)] ?? c.id
   let transferred = false
@@ -174,10 +183,14 @@ export function beginClipDrag(
           u.selected = transferred ? motion.selected : ids
           u.notify()
         } else
-          u.preview(label, (s) => {
-            transferred = !!motion?.transfer(s, amount, dest)
-            u.selected = transferred ? motion!.selected : ids
-          })
+          u.preview(
+            label,
+            (s) => {
+              transferred = !!motion?.transfer(s, amount, dest)
+              u.selected = transferred ? motion!.selected : ids
+            },
+            rangeIds ? before : undefined,
+          )
       }
     },
     (m) => {
@@ -188,12 +201,15 @@ export function beginClipDrag(
         return
       }
       if (!moved && !grip && !toggle && !m.shiftKey && !m.ctrlKey && !m.metaKey) {
-        const rect = (m.target as HTMLElement)?.closest('.clip')?.getBoundingClientRect()
-        if (dense) u.seek(c.start)
-        else if (rect) u.seek(u.snapped(u.origin + (x + m.clientX - rect.left) / ppf, m.altKey))
+        if (active && old.length > 1) u.select(t.id, c.id)
       }
       u.stretches.endPreview(true)
       u.commitPreview()
+      if (rangeIds && moved && !transferred) {
+        u.restoreSelection(before)
+        u.notify()
+        return
+      }
       const movedTo = findClip(u.arrangement, transferred ? primary : c.id)?.track.id
       if (movedTo) {
         u.trackId = movedTo
@@ -202,9 +218,7 @@ export function beginClipDrag(
     },
     () => {
       u.snapGuide = undefined
-      u.selected = old
-      u.trackId = oldTrack
-      u.noteSelection = oldNotes
+      u.restoreSelection(before)
       u.stretches.endPreview(false)
       u.cancel()
     },

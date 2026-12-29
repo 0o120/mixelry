@@ -1,6 +1,6 @@
 import type { Job, PCM } from '../model'
 import {
-  selectModels,
+  checkSelection,
   sourceShape,
   type JobRequest,
   type ModelInput,
@@ -69,7 +69,7 @@ export async function separateSource(
 ): Promise<Result> {
   if (active) throw new Error('A separation job is already running.')
   sourceShape(source)
-  selectModels(models)
+  checkSelection(models, options.set ?? 'pair')
   const input = source.stream ? { rate: source.rate, channels: [], stream: source.stream } : source
   active = true
   try {

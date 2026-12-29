@@ -48,7 +48,8 @@ function Nodes({
       {!grouped.size && <small>{input ? 'No incoming routes' : 'No destinations'}</small>}
       {[...grouped].map(([id, links]) => {
         const t = findTrack(u.song, id)
-        const name = t?.name ?? 'Cue mix',
+        const name =
+            t?.name ?? (id === '/cueB' ? u.song.cueB?.name || 'Cue B' : u.song.cue?.name || 'Cue mix'),
           caption = links.map((w) => w.text).join(' · ')
         return (
           <button

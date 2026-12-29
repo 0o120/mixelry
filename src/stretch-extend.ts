@@ -9,6 +9,7 @@ import { stretchTogether } from './engine/stretch'
 import { handleAudioLength, handlePlan, type NewAudio, type RetainedAudio } from './stretch-handles'
 import { printedClip } from './stretch-edit'
 import { printStretches } from './stretch-groups'
+import type { TimePlan } from './clip-time'
 import type { Studio } from './studio'
 
 type WaveRange = { blob: Blob; start: number; end: number }
@@ -30,7 +31,13 @@ type Piece = {
 /** Incremental neutral stretch. A trim exposes the adjoining source. Only
  * that extra interval goes through the DSP. Preserve every overlapping
  * native sample and rewrap the result without decoding the old print. */
-export async function printHandles(u: Studio, inputs: AudioClip[], clips: Map<string, Clip>, job: Job) {
+export async function printHandles(
+  u: Studio,
+  inputs: AudioClip[],
+  clips: Map<string, Clip>,
+  job: Job,
+  plans?: Map<string, TimePlan>,
+) {
   const groups = new Map<string, Map<string, Piece>>()
   const ops: Operation[] = [],
     other: AudioClip[] = []
@@ -41,9 +48,15 @@ export async function printHandles(u: Studio, inputs: AudioClip[], clips: Map<st
     const render = u.project.assets[c.assetId],
       original = u.project.assets[input.assetId]
     const geometry = handlePlan(c, view, original, render)
-    if (!geometry || !['WAV float', 'RF64 float'].includes(render.codec)) {
+    if (
+      !geometry ||
+      c.stretchSource?.pitch ||
+      c.linkedStretch !== undefined ||
+      !['WAV float', 'RF64 float'].includes(render.codec)
+    ) {
       // A subsequent independent varispeed or warp edit has its own
-      // playback map. It cannot be represented by a fixed-rate splice.
+      // playback map. Re-render pitch curves and formants from the
+      // retained recording too, rather than splicing on unpitched audio.
       other.push(input)
       continue
     }
@@ -99,7 +112,7 @@ export async function printHandles(u: Studio, inputs: AudioClip[], clips: Map<st
   let cursor = 0,
     linked = 0
   if (other.length) {
-    const rendered = await printStretches(u, other, clips, part(job, cursor++, jobs))
+    const rendered = await printStretches(u, other, clips, part(job, cursor++, jobs), plans)
     for (const file of rendered.files) files.set(file.asset.id, file)
     linked = rendered.linked
   }

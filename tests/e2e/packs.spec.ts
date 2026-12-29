@@ -138,7 +138,7 @@ test('SFZ resolves only chosen samples, rejects absent and unsafe names, and kee
   await expect(page.locator('.clip')).toHaveCount(0)
   await button(page, 'Redo').click()
   await expect(page.locator('.clip')).toHaveCount(1)
-  await page.locator('.clip').click()
+  await page.locator('.clip-title').click()
   await draw(page)
   const samples = await print(page, info.outputPath('sfz.wav'))
   expect(samples.some((x) => Math.abs(x) > 0.02)).toBe(true)

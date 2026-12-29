@@ -301,6 +301,14 @@ async function scan(file: Blob, info: Layout, cursor: Cursor, stop: number, visi
     const bytes = await readBytes(file, offset, Math.min(size, file.size - offset))
     let start = 0
     while (start < bytes.length && position < stop) {
+      // Some files have zero fill after the audio. Only accept it once
+      // the declared sample count has been reached through verified frames.
+      // Keep checking subsequent chunks so padding cannot hide extra data.
+      if (frames && position === frames) {
+        for (; start < bytes.length; start++)
+          if (bytes[start] !== 0) throw new Error('Unexpected data after the final FLAC frame.')
+        break
+      }
       let decoded
       try {
         decoded = frame(bytes, start, info, planes, number, position)

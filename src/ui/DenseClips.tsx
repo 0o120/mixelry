@@ -3,6 +3,7 @@ import type { Clip, Track, Sources } from '../model'
 import { nativeChannel, stereoClip } from '../channels'
 import { audioLayers, overviewClips } from '../overview'
 import { beginClipDrag, focusVisibleClip } from './clip-pointer'
+import { timeMenu } from './time-pointer'
 import { clamp, clock, mapSource } from '../domain'
 import { clipFade, envelope, gain } from '../engine/math'
 import type { TempoMap } from '../engine/time'
@@ -131,6 +132,7 @@ export const DenseClips = memo(
       }
     }
     function select(c: Clip, extend = false) {
+      u.clearEditRange()
       u.select(t.id, c.id, extend)
       if (!extend) u.seek(c.start)
     }
@@ -162,7 +164,14 @@ export const DenseClips = memo(
           ' frames · arrows select, Enter zooms'
         }
         style={{ width: w, height: h }}
-        title="Dense overview · click to select, double-click to zoom. Left and right step through clips."
+        title="Drag a title to move a clip · Click below to seek or drag to select time · Double-click to zoom"
+        onPointerMove={(e) => {
+          if (e.buttons) return
+          const rect = e.currentTarget.getBoundingClientRect()
+          const title = e.clientY - rect.top < 13
+          const c = title || e.ctrlKey || e.metaKey ? hit(e.clientX) : undefined
+          e.currentTarget.style.cursor = c && title ? 'grab' : 'text'
+        }}
         onPointerDown={(e) => {
           const item = hit(e.clientX)
           if (!item || e.button !== 0) return
@@ -178,6 +187,12 @@ export const DenseClips = memo(
           if (!c) return
           e.preventDefault()
           e.stopPropagation()
+          if (
+            e.clientY - e.currentTarget.getBoundingClientRect().top >= 13 &&
+            timeMenu(u, e.clientX, e.clientY, t.id)
+          )
+            return
+          u.clearEditRange()
           if (!selection.has(c.id)) select(c)
           u.contextMenu = { kind: 'clip', x: e.clientX, y: e.clientY }
           u.notify()

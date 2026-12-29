@@ -140,6 +140,13 @@ export function Versions({ u }: Props) {
           <input placeholder="Separate with commas" value={tags} onChange={(e) => setTags(e.target.value)} />
         </Field>
       </details>
+      <Btn
+        title="Alternate arrangements"
+        disabled={!!u.audition || u.comparisonStarting}
+        onClick={() => u.open('arrangements')}
+      >
+        Alternate arrangements
+      </Btn>
       <div className="versions-body">
         <section className="history-list">
           <div className="flex">

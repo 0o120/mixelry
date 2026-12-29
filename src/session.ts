@@ -1,4 +1,5 @@
 import { StagedAudio } from './pcm-budget'
+import { copyWithMasters } from './release/links'
 import type { Studio } from './studio'
 import type { MidiTakeJournal } from './controller'
 import { message, preference, remember } from './studio'
@@ -6,7 +7,11 @@ import { audioClip, cleanName, head, id, newProject, newTrack, songTemplate } fr
 import type { Asset, Blobs, Job, MediaFile, Project } from './model'
 import { decode } from './media'
 import { importSpecial } from './imports'
+import { openDawproject } from './dawproject/request'
+import { openPatch } from './patch/request'
+import { openAaf } from './aaf/request'
 import * as store from './storage'
+import { savePointer, resumeHead, type Navigation } from './storage/navigation'
 
 type Saved = { project: Project; blobs: Blobs }
 export type ProjectView = 'recent' | 'recovery' | 'backup' | 'storage' | 'trash'
@@ -72,6 +77,7 @@ export class SessionFiles {
   constructor(private u: Studio) {}
   private timer = 0
   private writing?: Promise<boolean>
+  private publishing?: Project
   private last?: Project
   private queued = false
   private keepWriter = false
@@ -163,17 +169,20 @@ export class SessionFiles {
   private rememberPending(project?: Project) {
     try {
       if (project)
-        sessionStorage.setItem('mixelry:pending', JSON.stringify({ id: project.id, head: project.head }))
+        sessionStorage.setItem(
+          'mixelry:pending',
+          JSON.stringify(savePointer(project, this.last, this.publishing)),
+        )
       else sessionStorage.removeItem('mixelry:pending')
     } catch {
       /* Private storage can be unavailable. The real journal stays authoritative. */
     }
   }
-  private interrupted() {
+  private interrupted(): Navigation | undefined {
     try {
       const data = JSON.parse(sessionStorage.getItem('mixelry:pending') ?? 'null')
       if (typeof data?.id === 'string' && typeof data?.head === 'string')
-        return { id: data.id as string, head: data.head as string }
+        return { id: data.id as string, head: data.head as string, move: data.move }
     } catch {
       /* Ignore a malformed tab preference. */
     }
@@ -191,7 +200,8 @@ export class SessionFiles {
         u.capture.busy ||
         u.midi.recording ||
         u.live.recording ||
-        u.live.capturing
+        u.live.capturing ||
+        u.live.pendingPrint
       ) {
         e.preventDefault()
         e.returnValue = true
@@ -208,10 +218,10 @@ export class SessionFiles {
       const pending = this.interrupted()
       const previous = preference('open', '')
       const sameTab = pending && this.recent.some((p) => p.id === pending.id)
-      if (sameTab) await this.load(pending.id)
+      if (sameTab) await this.load(pending.id, false, {}, false, pending)
       else if (this.recent.some((p) => p.id === previous)) await this.load(previous)
       if (pending) {
-        if (!this.storageError) this.rememberPending()
+        if (!this.storageError && !this.dirty) this.rememberPending()
         if (pending.id !== u.project.id || pending.head !== u.project.head) {
           if (this.pending.some((item) => item.projectId === pending.id))
             this.show('recovery', 'The last save was interrupted. Review the staged copy before continuing.')
@@ -252,7 +262,8 @@ export class SessionFiles {
     this.dirty = true
     this.status = 'Unsaved changes'
     window.clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => void this.flush(), 220)
+    const navigating = this.last?.revisions === this.u.project.revisions
+    this.timer = window.setTimeout(() => void this.flush(), navigating ? 16 : 220)
   }
 
   /** A File selected from disk can become unreadable after an external move.
@@ -331,6 +342,7 @@ export class SessionFiles {
       blobs = new Map(this.u.blobs)
     this.status = 'Saving…'
     this.u.notify()
+    this.publishing = p
     this.writing = (async () => {
       try {
         const sealed = await store.saveProjectWithFiles(p, blobs)
@@ -356,6 +368,7 @@ export class SessionFiles {
         this.u.warn('Local save failed. ' + this.lastError + ' Download a portable copy before closing.')
         return false
       } finally {
+        this.publishing = undefined
         this.writing = undefined
         if (this.queued) {
           this.queued = false
@@ -369,6 +382,10 @@ export class SessionFiles {
 
   async safeToLeave() {
     const u = this.u
+    if (u.live.pendingPrint)
+      throw Error(
+        'Open Performance and retry or discard the pending launch capture before changing projects.',
+      )
     if (u.capture.busy || u.midi.recording || u.live.recording || u.live.capturing)
       throw Error('Finish recording first.')
     u.commitPreview()
@@ -394,7 +411,7 @@ export class SessionFiles {
 
   /** Keep a damaged open request staged until relink succeeds or the user
    * explicitly chooses to audition the remaining tracks in read-only mode. */
-  async load(key: string, previous = false, job: Job = {}, preview = false) {
+  async load(key: string, previous = false, job: Job = {}, preview = false, intent?: Navigation) {
     const u = this.u
     if (!u.booting) await this.safeToLeave()
     const same = key === u.project.id
@@ -423,9 +440,13 @@ export class SessionFiles {
       const files = await this.decodeProject(saved, job, missing)
       job.signal?.throwIfAborted()
       const readOnly = !previous && (!writer || missing.length > 0)
+      const restored =
+        !previous && !readOnly && u.booting && !this.pending.some((item) => item.projectId === key)
+          ? resumeHead(project, intent)
+          : project
       this.keepWriter = same && writer && !readOnly
       try {
-        u.replace(previous ? { ...project, id: id() } : project, files, readOnly)
+        u.replace(previous ? copyWithMasters(project, id()) : restored, files, readOnly)
       } finally {
         this.keepWriter = false
       }
@@ -443,6 +464,10 @@ export class SessionFiles {
         } else {
           if (this.lost?.id === key) this.lost = undefined
           this.status = writer ? 'Saved in this browser' : 'Read-only · open elsewhere'
+          if (restored !== project) {
+            this.changed()
+            if (await this.flush()) u.alert('Restored the last Undo or Redo from saved history.')
+          }
         }
       }
       u.notify()
@@ -476,7 +501,7 @@ export class SessionFiles {
     if (this.missing.length) throw Error(this.readOnlyReason)
     u.commitPreview()
     if (this.writing) await this.writing
-    const p = { ...u.project, id: id() }
+    const p = copyWithMasters(u.project, id())
     u.replace(p, [...u.library.values()])
     u.edit('Save as copy', (s) => {
       s.name += ' copy'
@@ -510,6 +535,30 @@ export class SessionFiles {
   import = (input: File[], start = this.u.cursor(), trackId?: string) => {
     if (!input.length) return Promise.resolve()
     if (this.u.panel === 'project') this.u.open()
+    const aaf = input.filter((f) => /\.aaf$/i.test(f.name))
+    if (aaf.length) {
+      const links = input.filter((f) => f !== aaf[0])
+      if (aaf.length !== 1 || links.some((f) => !/\.(wav|bwf|wave|aiff?|aifc)$/i.test(f.name)))
+        this.u.warn('Choose one AAF, optionally with its linked WAV or AIFF files.')
+      else if (this.u.timingLocked || this.u.job)
+        this.u.warn('Finish recording or the current task before opening AAF.')
+      else openAaf(this.u, aaf[0], links)
+      return Promise.resolve()
+    }
+    if (input.some((f) => /\.mxpatch$/i.test(f.name))) {
+      if (input.length !== 1) this.u.warn('Choose one playable patch at a time.')
+      else if (this.u.timingLocked || this.u.job)
+        this.u.warn('Finish recording or the current task before opening a patch.')
+      else openPatch(this.u, input[0])
+      return Promise.resolve()
+    }
+    if (input.some((f) => /\.dawproject$/i.test(f.name))) {
+      if (input.length !== 1) this.u.warn('Choose one DAWproject file at a time.')
+      else if (this.u.timingLocked || this.u.job)
+        this.u.warn('Finish recording or the current task before opening DAWproject.')
+      else openDawproject(this.u, input[0])
+      return Promise.resolve()
+    }
     return this.u.work('Import files', async (job) => {
       const u = this.u
       const magic = await input[0].slice(0, 7).text()
@@ -534,7 +583,7 @@ export class SessionFiles {
         const media = await this.decodeProject(staged, part(job, 1, 2))
         job.signal?.throwIfAborted()
         // Imported documents never overwrite an existing local project.
-        u.replace({ ...staged.project, id: id() }, media)
+        u.replace(copyWithMasters(staged.project, id()), media)
         this.changed()
         await this.finishImport()
         if (!this.dirty) {
@@ -650,7 +699,7 @@ export class SessionFiles {
       const saved = await store.unpackProject(row.blob, part(job, 0, 2))
       const files = await this.decodeProject(saved, part(job, 1, 2))
       job.signal?.throwIfAborted()
-      const project = { ...saved.project, id: id() }
+      const project = copyWithMasters(saved.project, id())
       u.replace(project, files)
       this.held = { project, id: row.id }
       this.changed()

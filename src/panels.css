@@ -566,6 +566,68 @@ details .flex .field {
   font-size: 11px;
   padding: 3px 6px;
 }
+.clip-timing {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 15px;
+  padding: 6px 12px;
+  background: #191d23;
+  border-bottom: 1px solid var(--line);
+  color: #d1d9e5;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.clip-timing label,
+.timing-readout,
+.timing-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.timing-number {
+  gap: 0;
+  position: relative;
+}
+.clip-timing .timing-number .num {
+  width: 80px;
+  height: 26px;
+  font-size: 11px;
+  padding: 3px 22px 3px 6px;
+  appearance: textfield;
+}
+.timing-number .num::-webkit-inner-spin-button {
+  appearance: none;
+}
+.timing-number > span {
+  position: absolute;
+  right: 7px;
+  color: #a0acc1;
+  pointer-events: none;
+}
+.clip-timing output {
+  color: var(--accent);
+  font-weight: 600;
+}
+.timing-keep {
+  cursor: pointer;
+}
+.timing-keep input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.clip-timing .timing-reset {
+  margin-left: auto;
+  height: 26px;
+  font-size: 11px;
+  gap: 5px;
+}
+.clip-timing .timing-reset svg {
+  width: 14px;
+  height: 14px;
+}
 .clip-parameters,
 .take-row,
 .takes > .flex {

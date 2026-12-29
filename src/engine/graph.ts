@@ -8,7 +8,7 @@ import { TempoMap } from './time'
 
 export type Route = { track: Track; audible: boolean; trigger: boolean; allowed?: Set<string> }
 
-function instrumentOutputs(instrument?: Instrument, depth = 0): string[] {
+export function instrumentOutputs(instrument?: Instrument, depth = 0): string[] {
   if (depth > 8) throw new Error('Instrument layers exceed the supported depth')
   const ids = Object.values(instrument?.outputs ?? {})
   for (const layer of instrument?.layers ?? []) ids.push(...instrumentOutputs(layer, depth + 1))

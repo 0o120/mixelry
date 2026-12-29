@@ -175,7 +175,7 @@ export function TimeDialog({ u }: Props) {
             max={range.end - 1}
             value={range.start}
             onSet={(v) => {
-              u.range = { ...range, start: v }
+              u.setEditRange({ ...range, start: v }, u.editRange?.tracks)
               u.notify()
             }}
           />
@@ -186,7 +186,7 @@ export function TimeDialog({ u }: Props) {
             min={range.start + 1}
             value={range.end}
             onSet={(v) => {
-              u.range = { ...range, end: v }
+              u.setEditRange({ ...range, end: v }, u.editRange?.tracks)
               u.notify()
             }}
           />
@@ -224,7 +224,7 @@ export function TimeDialog({ u }: Props) {
         <Btn
           title="Select loop"
           onClick={() => {
-            u.range = { ...s.loop }
+            u.setEditRange({ ...s.loop })
             u.notify()
           }}
         >

@@ -146,6 +146,7 @@ export async function wiredLoopback(u: Studio, controller: AbortController) {
     u.timingLocked ||
     u.job ||
     u.cueDevice.attached ||
+    u.cueDeviceB.attached ||
     u.audition ||
     u.pairOwner
   )

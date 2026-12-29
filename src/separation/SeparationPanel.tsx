@@ -1,24 +1,43 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download, FolderOpen, LockKeyhole, Split } from 'lucide-react'
+import { Check, Download, FolderOpen, Headphones, LockKeyhole, Split } from 'lucide-react'
 import { Btn, Dialog, type Props } from '../ui/common'
 import { message, preference, remember } from '../studio'
 import { offlineReady, offlineSeparationReady, setOfflineSeparation } from '../storage/offline'
 import { spaceInfo } from '../storage'
-import { MODEL_BYTES, MODEL_REVISION, PAIR, selectModels, sourceShape, type ModelInput } from './model'
+import {
+  MODEL_BYTES,
+  MODEL_REVISION,
+  PAIR,
+  FOUR_BYTES,
+  FOUR_REVISION,
+  FOUR,
+  fourRoles,
+  checkSelection,
+  sourceShape,
+  type ModelInput,
+  type SetName,
+} from './model'
 import { downloadModels, type DownloadProgress } from './download'
-import { estimate } from './project'
+import { estimate, prepareSources, sourceInput, stillCurrent, type SourcePreview } from './project'
+import { SourceReview } from './SourceReview'
 import './separation.css'
 
 // Never put models in the project, browser storage or service worker cache.
-// Keep only a verified pair or the user's last successful local selection.
+// Keep only a verified set or the user's last successful local selection.
 let selectedInTab: ModelInput[] = []
-const downloadSize = Math.round(MODEL_BYTES / 1024 ** 2) + ' MiB'
+const tabSet = (): SetName => (selectedInTab.length === 4 ? 'four' : 'pair')
 
 export function SeparationPanel({ u }: Props) {
   const clip = u.clip
   const file = clip?.kind === 'audio' ? u.library.get(clip.assetId) : undefined
+  const [set, setMode] = useState<SetName>(tabSet)
+  const four = set === 'four'
+  const modelBytes = four ? FOUR_BYTES : MODEL_BYTES
+  const downloadSize = Math.round(modelBytes / 1024 ** 2) + ' MiB'
   const [models, setModels] = useState(selectedInTab)
   const [progress, setProgress] = useState<DownloadProgress>()
+  const [preview, setPreview] = useState<SourcePreview>()
+  const [preparing, setPreparing] = useState(false)
   const request = useRef<AbortController | undefined>(undefined)
   const [error, setError] = useState('')
   const [gpu, setGpu] = useState(preference('separationGpu', false))
@@ -45,9 +64,11 @@ export function SeparationPanel({ u }: Props) {
     }
   }, [])
 
+  if (preview) return <SourceReview u={u} preview={preview} back={() => setPreview(undefined)} />
+
   let problem = ''
   if (u.files.readOnly) problem = u.files.readOnlyReason
-  else if (u.capture.busy || u.midi.recording || u.live.recording || u.job)
+  else if (u.capture.busy || u.midi.recording || u.live.recording || (u.job && !request.current))
     problem = 'Finish recording or rendering before starting source separation.'
   else if (u.selected.length !== 1 || !file) problem = 'Select a single audio clip in the arrangement first.'
   else if (u.audition) problem = 'End the version comparison before editing.'
@@ -70,46 +91,76 @@ export function SeparationPanel({ u }: Props) {
       </Dialog>
     )
 
-  const size = file.asset.frames * file.asset.channels * 8 + 112
+  const size = (file.asset.frames * file.asset.channels * 4 + 56) * (four ? 4 : 2)
+  function changeSet(next: SetName) {
+    if (next === set || request.current) return
+    setMode(next)
+    setModels(tabSet() === next ? selectedInTab : [])
+    setError('')
+  }
   const select = (files: File[]) => {
     if (!files.length) return
     setError('')
     try {
-      selectModels(files)
+      checkSelection(files, set)
       setModels(files)
     } catch (error) {
       setModels([])
       setError(message(error))
     }
   }
-  const start = (pair: ModelInput[]) =>
+  const start = (inputs: ModelInput[]) =>
     u.run(() =>
-      estimate(u, pair, gpu, () => {
-        selectedInTab = pair
+      estimate(u, inputs, gpu, () => {
+        selectedInTab = inputs
       }),
     )
 
-  const download = async () => {
+  const begin = async (review: boolean) => {
     if (working || request.current || !u.writable()) return
     const controller = new AbortController()
     request.current = controller
     const before = u.project
     setError('')
     try {
-      const pair = await downloadModels(controller.signal, setProgress)
+      const inputs = models.length ? models : await downloadModels(controller.signal, setProgress, set)
       controller.signal.throwIfAborted()
       if (u.panel !== 'separation') return
       if (u.project !== before || u.selected.length !== 1 || u.clip?.id !== clip.id)
         throw Error('The selection changed. Select the original clip and try again.')
-      selectedInTab = pair
-      setModels(pair)
-      await start(pair)
+      if (!models.length) selectedInTab = inputs
+      setModels(inputs)
+      setProgress(undefined)
+      if (!review && !four) {
+        await start(inputs)
+        return
+      }
+      const input = sourceInput(u)
+      setPreparing(true)
+      await u.work('Preparing source preview', async (job) => {
+        const cancel = () => controller.abort()
+        job.signal?.addEventListener('abort', cancel, { once: true })
+        try {
+          controller.signal.throwIfAborted()
+          const ready = await prepareSources(input, inputs, gpu, { ...job, signal: controller.signal }, set)
+          controller.signal.throwIfAborted()
+          if (u.panel !== 'separation') return
+          if (!stillCurrent(u, input)) throw Error('The selection changed. Separate the current clip again.')
+          selectedInTab = inputs
+          setPreview(ready)
+        } catch (error) {
+          if (!controller.signal.aborted) setError(message(error))
+        } finally {
+          job.signal?.removeEventListener('abort', cancel)
+        }
+      })
     } catch (error) {
       if (!controller.signal.aborted) setError(message(error))
     } finally {
       if (request.current === controller) {
         request.current = undefined
         setProgress(undefined)
+        setPreparing(false)
       }
     }
   }
@@ -129,6 +180,9 @@ export function SeparationPanel({ u }: Props) {
   }
 
   const inMemory = models[0] instanceof ArrayBuffer
+  const previewAction = four && !models.length ? 'Download & preview' : 'Preview & choose'
+  const forgetAction = inMemory ? 'Forget models' : 'Forget model files'
+  const cacheAction = working ? 'Updating…' : cached ? 'Remove separation cache' : 'Cache separation runtime'
   const status = progress && (progress.checking ? 'Verifying ' : 'Downloading ') + progress.role + ' model'
   return (
     <Dialog title="Separate source" u={u}>
@@ -143,21 +197,44 @@ export function SeparationPanel({ u }: Props) {
             </small>
           </div>
         </div>
+        <div className="source-sets" role="group" aria-label="Separation model">
+          <Btn
+            title="Two parts"
+            active={!four}
+            disabled={working || !!progress || preparing}
+            onClick={() => changeSet('pair')}
+          >
+            Two parts
+          </Btn>
+          <Btn
+            title="Four parts · experimental"
+            active={four}
+            disabled={working || !!progress || preparing}
+            onClick={() => changeSet('four')}
+          >
+            Four parts · experimental
+          </Btn>
+        </div>
         <p>
-          Separate the full recording into vocals and accompaniment. Both tracks start muted and follow the
-          selected clip’s timing. The original stays unchanged.
+          {four
+            ? 'Estimate vocals, drums, bass and other instruments from the full recording. Preview before inserting. Experimental results may bleed, particularly on vocals.'
+            : 'Separate vocals and accompaniment from the full recording. Preview individual parts or add both muted in one step. Your original audio is kept.'}
         </p>
         <div className="source-model">
           <div className="between wrap">
-            <h3>Spleeter 2stems · FP32</h3>
+            <h3>{four ? 'Spleeter 4stems · FP32' : 'Spleeter 2stems · FP32'}</h3>
             {inMemory ? (
               <span className="model-ready">
                 <Check /> Ready in this tab
               </span>
             ) : (
-              <small>{models.length ? '2 files selected' : downloadSize}</small>
+              <small>{models.length ? models.length + ' files selected' : downloadSize}</small>
             )}
           </div>
+          {four && <small>Best-Practice conversion · allow 600 MiB or more of working memory.</small>}
+          {selectedInTab.length > 0 && tabSet() !== set && (
+            <small>Loading a new set replaces the models currently in this tab.</small>
+          )}
           <input
             ref={input}
             type="file"
@@ -170,7 +247,15 @@ export function SeparationPanel({ u }: Props) {
               event.currentTarget.value = ''
             }}
           />
-          {progress ? (
+          {preparing ? (
+            <div className="model-transfer">
+              <span role="status">Preparing preview · {Math.round((u.job?.progress ?? 0) * 100)}%</span>
+              <progress aria-label="Preparing source preview" value={u.job?.progress ?? 0} max={1} />
+              <Btn title="Cancel separation" onClick={() => request.current?.abort()}>
+                Cancel separation
+              </Btn>
+            </div>
+          ) : progress ? (
             <div className="model-transfer">
               <div className="between wrap">
                 <span role="status">{status}…</span>
@@ -178,7 +263,7 @@ export function SeparationPanel({ u }: Props) {
                   {(progress.received / 1024 ** 2).toFixed(1)} / {downloadSize}
                 </small>
               </div>
-              <progress aria-label="Model download" value={progress.received} max={MODEL_BYTES} />
+              <progress aria-label="Model download" value={progress.received} max={modelBytes} />
               <Btn title="Cancel download" onClick={() => request.current?.abort()}>
                 Cancel download
               </Btn>
@@ -189,38 +274,48 @@ export function SeparationPanel({ u }: Props) {
                 {inMemory
                   ? 'The models are in memory. Reloading or closing this tab clears them.'
                   : models.length
-                    ? 'Both files will be verified before processing.'
-                    : 'Download both models from Hugging Face and start separating. They stay in memory until you reload or close this tab.'}
+                    ? 'All selected files will be verified before processing.'
+                    : 'Hugging Face supplies the models on request. They stay in this tab until you forget them, reload or close it.'}
               </p>
+              <Btn
+                title={previewAction}
+                className={four ? 'primary' : 'source-review-open'}
+                disabled={working}
+                onClick={() => void begin(true)}
+              >
+                {four && !models.length ? <Download /> : <Headphones />}
+                {previewAction}
+              </Btn>
               <div className="flex wrap model-actions">
-                {models.length ? (
-                  <Btn
-                    title="Estimate sources"
-                    className="primary"
-                    disabled={working}
-                    onClick={() => void start(models)}
-                  >
-                    <Split /> Estimate sources
-                  </Btn>
-                ) : (
-                  <Btn
-                    title="Download & separate"
-                    className="primary"
-                    disabled={working}
-                    onClick={() => void download()}
-                  >
-                    <Download /> Download &amp; separate
-                  </Btn>
-                )}
+                {!four &&
+                  (models.length ? (
+                    <Btn
+                      title="Estimate sources"
+                      className="primary"
+                      disabled={working}
+                      onClick={() => void begin(false)}
+                    >
+                      <Split /> Estimate sources
+                    </Btn>
+                  ) : (
+                    <Btn
+                      title="Download & separate"
+                      className="primary"
+                      disabled={working}
+                      onClick={() => void begin(false)}
+                    >
+                      <Download /> Download &amp; separate
+                    </Btn>
+                  ))}
                 {!inMemory && (
                   <Btn title="Choose model files" disabled={working} onClick={() => input.current?.click()}>
                     <FolderOpen />
-                    {models.length ? 'Change files' : 'Choose local files'}
+                    Choose model files
                   </Btn>
                 )}
                 {!!models.length && (
                   <Btn
-                    title={inMemory ? 'Forget models' : 'Forget model files'}
+                    title={forgetAction}
                     disabled={working}
                     onClick={() => {
                       selectedInTab = []
@@ -228,7 +323,7 @@ export function SeparationPanel({ u }: Props) {
                       setError('')
                     }}
                   >
-                    {inMemory ? 'Forget models' : 'Forget files'}
+                    {forgetAction}
                   </Btn>
                 )}
               </div>
@@ -242,19 +337,40 @@ export function SeparationPanel({ u }: Props) {
           <details>
             <summary>Which files work?</summary>
             <p>
-              Choose the FP32 pair from revision {MODEL_REVISION.slice(0, 7)}. You can use local files without
+              Choose the original FP32 files from revision{' '}
+              {(four ? FOUR_REVISION : MODEL_REVISION).slice(0, 7)}. You can use local files without
               connecting to Hugging Face.
             </p>
-            <code>csukuangfj/sherpa-onnx-spleeter-2stems</code>
-            <p>Hugging Face · vocals.onnx and accompaniment.onnx</p>
-            <small>
-              SHA-256 prefixes · {PAIR.vocals.digest.slice(0, 10)} and{' '}
-              {PAIR.accompaniment.digest.slice(0, 10)}
-            </small>
-            <p>
-              Model parameters remain outside the project. Estimates may contain bleed. Frequencies above 11
-              kHz stay in the accompaniment.
-            </p>
+            <code>
+              {four ? 'Best-Practice/spleeter-4stems-onnx' : 'csukuangfj/sherpa-onnx-spleeter-2stems'}
+            </code>
+            {four ? (
+              <>
+                {fourRoles.map((role) => (
+                  <code key={role}>
+                    {role}.onnx · SHA-256 {FOUR[role].digest.slice(0, 12)}…
+                  </code>
+                ))}
+                <p>
+                  Deezer Spleeter weights · MIT. Best-Practice conversion based on sherpa-onnx · Apache 2.0.
+                  The model estimates frequencies up to 11 kHz. Higher frequencies use the average mask. Real
+                  music quality has not been independently assessed.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>Hugging Face · vocals.onnx and accompaniment.onnx</p>
+                <small>
+                  SHA-256 prefixes · {PAIR.vocals.digest.slice(0, 10)} and{' '}
+                  {PAIR.accompaniment.digest.slice(0, 10)}
+                </small>
+                <p>
+                  Deezer Spleeter · sherpa-onnx conversion. Estimates may contain bleed. Frequencies above 11
+                  kHz stay in the accompaniment.
+                </p>
+              </>
+            )}
+            <p>Model files are excluded from projects and offline storage.</p>
           </details>
         </div>
         {typeof navigator.gpu !== 'undefined' && (
@@ -262,7 +378,7 @@ export function SeparationPanel({ u }: Props) {
             <input
               type="checkbox"
               checked={gpu}
-              disabled={!!progress}
+              disabled={!!progress || preparing}
               onChange={(e) => {
                 setGpu(e.target.checked)
                 remember('separationGpu', e.target.checked)
@@ -291,12 +407,12 @@ export function SeparationPanel({ u }: Props) {
                   '. Models are separate. Keep your own model files for offline starts.'}
             </p>
             <Btn
-              title={cached ? 'Remove separation cache' : 'Cache separation runtime'}
-              disabled={working || !!progress}
+              title={cacheAction}
+              disabled={working || !!progress || preparing}
               onClick={() => void install()}
             >
               {cached ? <Check /> : <Download />}
-              {working ? 'Updating…' : cached ? 'Remove optional runtime' : 'Cache for offline use'}
+              {cacheAction}
             </Btn>
           </details>
         )}

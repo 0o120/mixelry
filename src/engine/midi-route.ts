@@ -1,5 +1,9 @@
 import type { Controller, MidiClip, MidiInput, Note, Song, Track } from '../model'
 import { PPQ } from '../model'
+import { realizeNoteChains } from '../groove/realize'
+import { realizeHarmony } from '../harmony/resolve'
+import { realizeTechniques } from '../articulations/resolve'
+import { validateGrooves } from '../groove/state'
 import { bound } from './math'
 
 export const GENERATED_EVENTS = 262144
@@ -70,6 +74,8 @@ export function midiOrder(song: Song) {
   return { byId, order, targets }
 }
 export function validateMidiRoutes(song: Song): void {
+  if (song.grooves || song.tracks.some((t) => t.clips.some((c) => c.kind === 'midi' && c.noteChain)))
+    validateGrooves(song)
   if (song.master.midiInput || song.tracks.some((t) => t.midiInput)) midiOrder(song)
 }
 
@@ -232,20 +238,23 @@ function realize(song: Song) {
 
 /** Incoming clips only. Preserve the destination's existing local clips. */
 export function routedClips(song: Song, trackId: string): MidiClip[] {
-  return realize(song).get(trackId) ?? []
+  return realize(realizeHarmony(realizeNoteChains(song))).get(trackId) ?? []
 }
 /** Resolve all links once for SMF writing, offline rendering or inspection.
  * The input session and original MIDI performances remain unchanged. */
-export function expandMidiRoutes(song: Song): Song {
-  if (!song.tracks.some((track) => track.midiInput)) return song
-  const generated = realize(song)
-  return {
-    ...song,
-    tracks: song.tracks.map((track) => {
-      const input = generated.get(track.id)
-      if (!input) return track
-      const { midiInput: _route, ...rest } = track
-      return { ...rest, clips: [...track.clips, ...input].sort((a, b) => a.start - b.start) }
-    }),
+export function expandMidiRoutes(song: Song, mode: 'software' | 'plain' | 'bake' = 'software'): Song {
+  song = realizeHarmony(realizeNoteChains(song))
+  if (song.tracks.some((track) => track.midiInput)) {
+    const generated = realize(song)
+    song = {
+      ...song,
+      tracks: song.tracks.map((track) => {
+        const input = generated.get(track.id)
+        if (!input) return track
+        const { midiInput: _route, ...rest } = track
+        return { ...rest, clips: [...track.clips, ...input].sort((a, b) => a.start - b.start) }
+      }),
+    }
   }
+  return mode === 'plain' ? song : realizeTechniques(song, mode)
 }

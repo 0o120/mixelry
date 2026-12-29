@@ -1,3 +1,32 @@
+@media (max-width: 1020px) {
+  .titlebar .studio-tools span {
+    display: none;
+  }
+}
+@media (max-width: 840px) {
+  .titlebar .btn.studio-tools {
+    display: none;
+  }
+}
+.transport .recent-phrase.phrase-ready {
+  color: var(--accent);
+  position: relative;
+}
+.recent-phrase.phrase-ready::after {
+  position: absolute;
+  content: '';
+  right: 3px;
+  top: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (max-width: 830px) {
+  .transport .play-group .btn.recent-phrase {
+    display: none;
+  }
+}
 /* Keep all transport actions within a finger's reach, even in portrait.
  * Only secondary editors use a horizontally scrolling tool rail. */
 :root {

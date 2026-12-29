@@ -4,13 +4,19 @@ import { hashBytes } from '../storage/hash'
 import {
   BINS,
   ELEMENTS,
+  FOUR,
   PAIR,
+  checkSelection,
+  fourRoles,
+  type SetName,
+  type FourPredictor,
+  type FourRole,
   selectModels,
   WINDOWS,
   type Mode,
   type ModelInput,
   type Predictor,
-  type Role,
+  type PairRole,
 } from './model'
 
 const dims = [2, 1, WINDOWS, BINS]
@@ -36,7 +42,7 @@ function metadata(session: ort.InferenceSession) {
   }
 }
 
-async function verified(file: ModelInput, role: Role) {
+async function verified(file: ModelInput, role: PairRole) {
   const bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
   if (bytes.length !== PAIR[role].size || hashBytes(bytes) !== PAIR[role].digest)
     throw new Error(
@@ -76,11 +82,14 @@ export class Estimator {
   private sessions: ort.InferenceSession[] = []
   private device?: GPUDevice
   private lost = false
-  private constructor(private files: Record<Role, ModelInput>) {}
+  private constructor(
+    private files: ModelInput[],
+    private set: SetName,
+  ) {}
 
-  static async create(files: ModelInput[], gpu: boolean) {
-    const selected = selectModels(files)
-    const runtime = new Estimator(selected)
+  static async create(files: ModelInput[], gpu: boolean, set: SetName = 'pair') {
+    checkSelection(files, set)
+    const runtime = new Estimator(files, set)
     ort.env.logLevel = 'error'
     ort.env.wasm.proxy = false
     ort.env.wasm.numThreads = 1
@@ -109,10 +118,23 @@ export class Estimator {
   }
 
   private async weights() {
-    return [
-      await verified(this.files.vocals, 'vocals'),
-      await verified(this.files.accompaniment, 'accompaniment'),
-    ]
+    if (this.set === 'pair') {
+      const selected = selectModels(this.files)
+      return [
+        await verified(selected.vocals, 'vocals'),
+        await verified(selected.accompaniment, 'accompaniment'),
+      ]
+    }
+    const matched = new Map<FourRole, Uint8Array>()
+    for (const file of this.files) {
+      const bytes = new Uint8Array(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
+      const digest = hashBytes(bytes)
+      const role = fourRoles.find((r) => FOUR[r].digest === digest && FOUR[r].size === bytes.length)
+      if (!role || matched.has(role))
+        throw Error('A four-part model is duplicated or failed its checksum. No graph was loaded.')
+      matched.set(role, bytes)
+    }
+    return fourRoles.map((role) => matched.get(role)!)
   }
 
   private async start(weights: Uint8Array[], gpu?: GPUDevice) {
@@ -139,16 +161,16 @@ export class Estimator {
     if (this.lost) throw new Error('Graphics device was disconnected.')
     const input = new ort.Tensor('float32', magnitude, dims)
     try {
-      const vocals = await run(this.sessions[0], input)
-      const accompaniment = await run(this.sessions[1], input)
+      const tensors = []
+      for (const session of this.sessions) tensors.push(await run(session, input))
       if (this.lost) throw new Error('Graphics device was disconnected.')
-      return { vocals, accompaniment }
+      return tensors
     } finally {
       input.dispose()
     }
   }
 
-  predict: Predictor = async (input) => {
+  private async predictAll(input: Float32Array) {
     try {
       return await this.infer(input)
     } catch (error) {
@@ -158,6 +180,18 @@ export class Estimator {
       await this.start(await this.weights())
       return this.infer(input)
     }
+  }
+
+  predict: Predictor = async (input) => {
+    if (this.set !== 'pair') throw Error('Wrong separation model set.')
+    const [vocals, accompaniment] = await this.predictAll(input)
+    return { vocals, accompaniment }
+  }
+
+  predictFour: FourPredictor = async (input) => {
+    if (this.set !== 'four') throw Error('Wrong separation model set.')
+    const [vocals, drums, bass, other] = await this.predictAll(input)
+    return { vocals, drums, bass, other }
   }
 
   async dispose() {

@@ -9,6 +9,7 @@ import { scaleAtEdge, stretchRoot, trimRoom, sourceWindow, type Edge } from '../
 import { stretchSelection } from '../stretch-command'
 import type { Studio } from '../studio'
 import { edgeDrag } from './edgeDrag'
+import { clipTiming } from '../clip-time'
 
 export function stretchInputs(u: Studio, ids: string[]) {
   if (!ids.length) throw Error('Select at least one clip to stretch.')
@@ -165,7 +166,11 @@ export function beginStretch(
         u.snapStep !== 0 && !(trim ? m.shiftKey : m.altKey)
           ? (result.repeat?.end ?? anchorClip.start + (side === 'end' ? anchorClip.length : 0))
           : undefined
-      u.edgePreview = { ...result, side, trim, x: m.clientX, y: m.clientY }
+      const displayRatio =
+        c.kind === 'audio' && initial.length === 1
+          ? (clipTiming(c).stretch * result.length) / c.length
+          : result.ratio
+      u.edgePreview = { ...result, displayRatio, side, trim, x: m.clientX, y: m.clientY }
       u.notify()
     } catch (error) {
       u.edgePreview = undefined

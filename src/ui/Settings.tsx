@@ -56,12 +56,14 @@ export function Calibration({ u }: Props) {
           The test reads input 1.
         </p>
         {c.monitor && <p>Turn off headphone monitoring first.</p>}
-        {u.cueDevice.attached && <p>Disconnect the separate cue output before measuring.</p>}
+        {(u.cueDevice.attached || u.cueDeviceB.attached) && (
+          <p>Disconnect the separate cue output before measuring.</p>
+        )}
         <label>
           <input
             type="checkbox"
             checked={c.wired}
-            disabled={c.monitor || c.busy || u.cueDevice.attached}
+            disabled={c.monitor || c.busy || u.cueDevice.attached || u.cueDeviceB.attached}
             onChange={(e) => {
               c.wired = e.target.checked
               u.notify()
@@ -76,7 +78,9 @@ export function Calibration({ u }: Props) {
         ) : (
           <Btn
             title="Measure wired latency"
-            disabled={!c.wired || c.monitor || c.busy || u.playing || u.cueDevice.attached}
+            disabled={
+              !c.wired || c.monitor || c.busy || u.playing || u.cueDevice.attached || u.cueDeviceB.attached
+            }
             onClick={() => void measure()}
           >
             Measure wired latency
@@ -157,7 +161,8 @@ export function Settings({ u }: Props) {
   const [note, setNote] = useState(''),
     [name, setName] = useState('')
   const [presets, setPresets] = useState(layouts)
-  const disabled = u.playing || u.capture.busy || !!u.audition || u.cueDevice.attached
+  const disabled =
+    u.playing || u.capture.busy || !!u.audition || u.cueDevice.attached || u.cueDeviceB.attached
   const sinks = async () => {
     const devices = await navigator.mediaDevices?.enumerateDevices()
     setOutputs((devices ?? []).filter((v) => v.kind === 'audiooutput' && v.deviceId))
@@ -193,6 +198,11 @@ export function Settings({ u }: Props) {
           {u.cueDevice.attached && (
             <Btn title="Disconnect cue output" onClick={u.cueDevice.disconnect}>
               Disconnect cue output
+            </Btn>
+          )}
+          {u.cueDeviceB.attached && (
+            <Btn title="Disconnect cue B output" onClick={u.cueDeviceB.disconnect}>
+              Disconnect cue B output
             </Btn>
           )}
           <Field label="Audio mode">

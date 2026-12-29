@@ -31,7 +31,9 @@ export function restoreEnvelope(
   rate: number,
   period: number,
   model: (frame: number) => { period: number; ratio: number },
+  semitones = 0,
 ) {
+  const envelopeRatio = 2 ** (semitones / 12)
   const length = planes[0].length
   const n = 2 ** Math.ceil(Math.log2(clamp(Math.max(period * 5, rate * 0.025), 512, 16384)))
   const half = n / 2,
@@ -47,7 +49,7 @@ export function restoreEnvelope(
     const center = clamp(position + half, 0, length - 1)
     const { period, ratio } = model(center)
     let alter = false
-    if (Math.abs(1 - ratio) > 0.0003) {
+    if (Math.abs(envelopeRatio - ratio) > 0.0003) {
       spec.transform(lookup, position)
       energy.fill(0)
       spec.addPower(energy)
@@ -66,7 +68,11 @@ export function restoreEnvelope(
         box(intermediate, smoothed, radius)
         const floor = (total * 1e-5) / radius
         for (let k = 0; k <= half; k++) {
-          gain[k] = clamp(Math.sqrt((smoothed[k] + floor) / (sample(smoothed, k / ratio) + floor)), 0.25, 4)
+          gain[k] = clamp(
+            Math.sqrt((sample(smoothed, k / envelopeRatio) + floor) / (sample(smoothed, k / ratio) + floor)),
+            0.25,
+            4,
+          )
         }
         let projected = 0
         for (let k = 0; k <= half; k++) projected += energy[k] * sample(gain, k * ratio) ** 2

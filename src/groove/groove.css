@@ -1,0 +1,187 @@
+.groove-body,
+.groove-card,
+.groove-capture {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.groove-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.groove-card {
+  background: #191c21;
+  border: 1px solid var(--edge);
+  padding: 12px;
+  border-radius: 8px;
+}
+.groove-body p,
+.groove-body small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sub);
+}
+.groove-body p[role='alert'] {
+  color: #ffbf92;
+}
+.groove-body p[role='status'] {
+  color: var(--accent);
+}
+.groove-card h3 {
+  font-size: 13px;
+  margin: 0;
+}
+.groove-row,
+.groove-footer,
+.groove-number,
+.groove-targets label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.groove-row h3,
+.groove-steps .groove-step-name {
+  flex: 1;
+}
+.groove-footer {
+  flex-wrap: wrap;
+}
+.groove-footer .primary {
+  margin-left: auto;
+}
+.groove-body select,
+.groove-body input:not([type='checkbox']) {
+  min-width: 0;
+  max-width: 100%;
+}
+.groove-row > select,
+.groove-row > input[type='range'] {
+  flex: 1;
+  width: 0;
+}
+.groove-row > select {
+  height: 32px;
+}
+.groove-row > .num {
+  width: 54px;
+}
+.groove-row span,
+.groove-number,
+.groove-targets label {
+  font-size: 12px;
+}
+.groove-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.groove-settings:has(.groove-source) .field:first-child {
+  grid-column: 1/-1;
+}
+.groove-number input {
+  flex: 1;
+  width: 0;
+}
+.groove-row input[type='range'] {
+  accent-color: var(--accent);
+}
+.groove-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 120px;
+  overflow: auto;
+}
+.groove-targets span,
+.groove-steps span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.groove-card details {
+  margin: 0;
+}
+.groove-card summary {
+  font-size: 12px;
+}
+.groove-card .btn.icon:not(.groove-step-name) {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  flex: none;
+}
+.groove-card .btn.icon svg {
+  width: 14px;
+  height: 14px;
+}
+.groove-chart svg {
+  height: 75px;
+  display: block;
+  width: 100%;
+  background: #101216;
+  border-radius: 4px;
+}
+.groove-chart small {
+  display: block;
+  margin: 4px 0 0;
+}
+.groove-capture {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 10px;
+}
+.groove-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 182px;
+  overflow: auto;
+  padding: 1px;
+  margin: 0;
+}
+.groove-steps li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.groove-steps .btn.groove-step-name {
+  min-width: 0;
+  width: 0;
+  flex: 1 1 0;
+  padding: 2px 8px;
+  justify-content: flex-start;
+  height: 28px;
+}
+.groove-columns.library-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.groove-columns.library-only .groove-card:last-child {
+  display: none;
+}
+.groove-steps.bypass .groove-step-name,
+.groove-steps .bypass .groove-step-name {
+  text-decoration: line-through;
+  color: var(--sub);
+}
+.groove-blank {
+  border: 1px dashed var(--edge);
+  padding: 18px;
+  text-align: center;
+  border-radius: 4px;
+}
+@media (max-width: 700px) {
+  .groove-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .groove-footer .primary {
+    margin: 0;
+  }
+  .groove-card {
+    padding: 9px;
+  }
+}

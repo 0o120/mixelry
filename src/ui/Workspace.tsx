@@ -1,7 +1,7 @@
 const ScorePanel = lazy(async () => ({ default: (await import('../score/ScorePanel')).ScorePanel }))
 const Performance = lazy(async () => ({ default: (await import('./Performance')).Performance }))
 const AudioAnalysis = lazy(async () => ({ default: (await import('./AudioAnalysis')).AudioAnalysis }))
-import { lazy, Suspense, useLayoutEffect } from 'react'
+import { lazy, Suspense, useLayoutEffect, type SyntheticEvent } from 'react'
 const VideoPanel = lazy(async () => ({ default: (await import('../media/video')).VideoPanel }))
 const Automation = lazy(async () => ({ default: (await import('./Automation')).Automation }))
 const PianoRoll = lazy(async () => ({ default: (await import('./Piano')).Piano }))
@@ -25,6 +25,17 @@ import { Mixer } from './Mixer'
 export { Inspector } from './Mixer'
 
 export function Workspace({ u }: Props) {
+  // A seek can show the clip without giving Delete a whole-clip target.
+  // Promote it only when a control needs the normal clip editing commands.
+  function focusEditorControl(e: SyntheticEvent) {
+    if (
+      u.dock === 'edit' &&
+      u.pointed &&
+      e.target instanceof Element &&
+      e.target.closest('button,input,select,textarea')
+    )
+      u.focusSource()
+  }
   useLayoutEffect(() => {
     if (u.writer.armed && u.dock !== 'automation' && u.dock !== 'mixer') u.writer.disarm()
   }, [u, u.dock])
@@ -124,8 +135,8 @@ export function Workspace({ u }: Props) {
         )}
       </div>
       {u.dock && (
-        <div className="dock-body">
-          <Boundary key={u.dock} u={u} area="editor">
+        <div className="dock-body" onFocusCapture={focusEditorControl} onClickCapture={focusEditorControl}>
+          <Boundary key={u.dock + ':' + u.dockSession} u={u} area="editor">
             <Suspense fallback={<p className="padded">Opening editor…</p>}>
               {u.dock === 'score' ? (
                 <ScorePanel u={u} />

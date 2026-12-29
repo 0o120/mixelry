@@ -1,5 +1,6 @@
 import { Transport } from '../src/engine/live'
-import { mixSession } from './engine-fixtures'
+import { mixSession, testEffect } from './engine-fixtures'
+import { voiceSettings, VOCAL } from '../src/vocal/settings'
 import { appendTake, beginTake, discardTake, finalizeTake, releaseWriter } from '../src/storage'
 import { inspectPcm } from '../src/media/pcm'
 
@@ -13,10 +14,45 @@ function summary(values: number[]) {
  * zooms generated waveforms, edits the active graph and exercises the real
  * recording journal. It does not substitute for UI interaction profiling. */
 export async function endurance(scenario: string, seconds: number) {
-  const recording = scenario === 'tracking'
+  const vocals = scenario === 'vocal16'
+  const recording = scenario === 'tracking' || vocals
   const tracks = recording ? 16 : Number(scenario.slice(3))
   if (![16, 32, 64, 128].includes(tracks)) throw new Error('Invalid stress scenario')
   const { song, sources } = mixSession(tracks, 48000, !recording)
+  let tuned = 0,
+    activeInserts = 0
+  if (vocals) {
+    song.chords = [{ id: 'target', root: 9, tick: 0, quality: 'major', inversion: 0 }]
+    for (let i = 0; i < 4; i++) {
+      const tone = sources['source' + i],
+        track = song.tracks[i]
+      const fx = testEffect(VOCAL, {
+        amount: i ? 85 : 100,
+        speed: i ? 45 : 0,
+        root: 9,
+        scale: 1,
+        formant: i === 3 ? 45 : 100,
+        follow: i === 2 ? 1 : 0,
+      })
+      fx.id = 'performance-voice-' + i
+      track.effects = [fx]
+      if (i === 1)
+        track.automation = [
+          {
+            param: 'fx:' + fx.id + ':amount',
+            points: [
+              { frame: 0, value: 80, curve: 0 },
+              { frame: 48000, value: 100, curve: 0 },
+            ],
+          },
+        ]
+      for (let j = 0; j < 48000; j++) {
+        const phase = (2 * Math.PI * (230 - i * 7) * j) / 48000
+        tone.channels[0][j] = 0.22 * Math.sin(phase) + 0.044 * Math.sin(phase * 2)
+        tone.channels[1][j] = -0.8 * tone.channels[0][j]
+      }
+    }
+  }
   if (scenario === 'src32') {
     for (const source of Object.values(sources)) {
       source.rate = 44100
@@ -38,7 +74,8 @@ export async function endurance(scenario: string, seconds: number) {
   let phaseBreaks = 0,
     previousL = 0,
     previousR = 0
-  const omega = (2 * Math.PI * 997) / 48000
+  const omega = (2 * Math.PI * (vocals ? 230 : 997)) / 48000
+  const bias = vocals ? 0 : 0.125
   const cos = Math.cos(omega),
     sin = Math.sin(omega)
   let snapshot = song
@@ -63,6 +100,13 @@ export async function endurance(scenario: string, seconds: number) {
   }
   transport.onmeter = (meter) => {
     reports++
+    if (vocals) {
+      const v = meter.vocalInput
+      if (v && Math.abs(v[0] - 230) < 1 && v[1] < -40) tuned++
+      let active = 0
+      for (let i = 0; i < 4; i++) if ((meter['vocal:performance-voice-' + i]?.[0] ?? 0) > 120) active++
+      activeInserts = Math.max(activeInserts, active)
+    }
     const count = transport.playbackStats?.underrunEvents ?? 0
     if (count > previousUnderruns) {
       if (underrunTimes.length < 64) underrunTimes.push(transport.context?.currentTime ?? -1)
@@ -85,15 +129,16 @@ export async function endurance(scenario: string, seconds: number) {
     const left = signal.getChannelData(0),
       right = signal.getChannelData(1)
     for (let i = 0; i < signal.length; i++) {
-      left[i] = 0.125 + 0.0625 * Math.sin(i * omega)
-      right[i] = -0.125 + 0.0625 * Math.cos(i * omega)
+      left[i] = bias + 0.0625 * Math.sin(i * omega)
+      right[i] = -bias + 0.0625 * Math.cos(i * omega)
     }
     source = ctx.createBufferSource()
     source.buffer = signal
     source.loop = true
     source.connect(input)
     source.start()
-    await transport.input(input.stream, true)
+    await transport.input(input.stream, !vocals)
+    if (vocals) transport.monitor(true, { ...voiceSettings(song.tracks[0].effects[0]), channel: 0 })
     takeId = await beginTake({
       projectId,
       trackId: 'generated',
@@ -108,8 +153,8 @@ export async function endurance(scenario: string, seconds: number) {
       const [l, r] = pcm.channels
       if (!l || !r) throw new Error('Missing stereo input')
       for (let i = 0; i < l.length; i++) {
-        const a = l[i] - 0.125,
-          b = r[i] + 0.125
+        const a = l[i] - bias,
+          b = r[i] + bias
         if (Math.abs(a * a + b * b - 0.00390625) > 0.0001) different++
         if (
           samples + i > 0 &&
@@ -267,8 +312,11 @@ export async function endurance(scenario: string, seconds: number) {
       errors.push('Browser reported output underruns')
     if (elapsed / 1000 > contextDuration + Math.max(0.15, seconds * 0.01))
       errors.push('Render clock fell behind wall time')
+    if (vocals && (activeInserts !== 4 || tuned < reports * 0.8))
+      errors.push('Vocal monitor or rack did not stay active')
     return {
       scenario,
+      ...(vocals ? { activeInserts, tuned } : {}),
       tracks,
       isolated: crossOriginIsolated,
       requestedSeconds: seconds,

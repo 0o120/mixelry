@@ -10,6 +10,7 @@ import { cloneTrack, loopCopies, mergeSlices, ripple } from './arrange'
 import { RATE, PPQ } from './model'
 import type { Studio } from './studio'
 import { defaults, shortcut } from './shortcuts'
+import { getSequences, runSequence, sequenceId } from './edit-sequence'
 
 export type Action = {
   id: string
@@ -25,6 +26,7 @@ export function commands(u: Studio): Action[] {
     clip = u.clip,
     range = u.range
   const available = !!clip && !t?.locked
+  const area = !!u.editRange
   const track = !!t && t.kind !== 'master'
   const sample = (dir: number) => (u.selected.length ? u.nudge(dir) : u.seekVisible(u.cursor() + dir))
   const goMarker = (dir: number) => {
@@ -189,6 +191,18 @@ export function commands(u: Studio): Action[] {
     },
     { id: 'record', title: 'Record or finish take', shortcut: defaults.record, run: u.record },
     {
+      id: 'phrase',
+      title: 'Keep last phrase',
+      keywords: 'MIDI history retrospective capture recall recover improvise',
+      run: () => u.midi.phrase.open(),
+    },
+    {
+      id: 'phrase-off',
+      title: 'Turn off and clear MIDI history',
+      keywords: 'privacy recent phrase forget',
+      run: () => u.midi.phrase.disable(),
+    },
+    {
       id: 'rewind',
       title: 'Return to start',
       shortcut: defaults.rewind,
@@ -338,21 +352,32 @@ export function commands(u: Studio): Action[] {
       run: () => download(writeMidi(u.song, 0), cleanName(u.song.name) + '.mid'),
     },
     { id: 'export', title: 'Export audio and stems', shortcut: defaults.export, run: () => u.open('export') },
-    { id: 'copy', title: 'Copy clips', shortcut: defaults.copy, enabled: !!clip, run: u.copy, scope: 'clip' },
+    {
+      id: 'batch',
+      title: 'Batch export',
+      keywords:
+        'render matrix queue ranges master input stems compare verify files game audio assets variants',
+      run: () => u.open('batch'),
+    },
+    {
+      id: 'copy',
+      title: area ? 'Copy time selection' : 'Copy clips',
+      shortcut: defaults.copy,
+      enabled: area || !!clip,
+      run: u.copy,
+      scope: area ? 'timeline' : 'clip',
+    },
     {
       id: 'cut',
-      title: 'Cut clips',
+      title: area ? 'Cut time selection' : 'Cut clips',
       shortcut: defaults.cut,
-      enabled: available,
-      run: () => {
-        u.copy()
-        u.deleteClips()
-      },
-      scope: 'clip',
+      enabled: area || available,
+      run: u.cut,
+      scope: area ? 'timeline' : 'clip',
     },
     {
       id: 'paste',
-      title: 'Paste at playhead',
+      title: area ? 'Paste into time selection' : 'Paste at playhead',
       shortcut: defaults.paste,
       run: () => u.paste(),
       scope: 'timeline',
@@ -362,6 +387,8 @@ export function commands(u: Studio): Action[] {
       title: 'Select all visible clips',
       shortcut: defaults.all,
       run: () => {
+        u.clearEditRange()
+        u.pointed = u.pasteRow = undefined
         u.selected = u.arrangement.tracks
           .filter((o) => visibleTrack(u.arrangement, o))
           .flatMap((t) => t.clips.filter(visibleClip).map((c) => c.id))
@@ -469,15 +496,55 @@ export function commands(u: Studio): Action[] {
     {
       id: 'source',
       title: 'Source details and channel mapping',
-      enabled: clip?.kind === 'audio',
+      enabled: u.sourceClip?.kind === 'audio',
       run: () => u.open('source'),
+      scope: 'clip',
+    },
+    {
+      id: 'vst3-lab',
+      title: 'Windows VST3 lab',
+      keywords: 'Open Utility 0.5.0 reviewed Windows x64 compatibility test offline print',
+      enabled: !u.capture.busy,
+      run: () => u.open('vst3'),
+      scope: 'clip',
+    },
+    {
+      id: 'webclap',
+      title: 'WebCLAP plug-ins',
+      keywords: 'wclap wasm VST browser plug in plugin host MIDI synth file',
+      enabled: !u.capture.busy,
+      run: () => u.open('webclap'),
+      scope: 'clip',
+    },
+    {
+      id: 'vocal-studio',
+      title: 'Vocal studio',
+      keywords: 'auto tune autotune live correction vocals pitch monitor detect key scale vibrato',
+      enabled: !u.capture.busy,
+      run: () => u.open('vocal'),
+      scope: 'clip',
+    },
+    {
+      id: 'backing',
+      title: 'Backing vocals',
+      keywords: 'harmonies harmony doubling double align vocals',
+      enabled: !u.capture.busy,
+      run: () => u.open('backing'),
+      scope: 'clip',
+    },
+    {
+      id: 'vocal-notes',
+      title: 'Vocal note editor',
+      keywords: 'pitch analysis manual edit timing tune note drift vibrato',
+      enabled: u.sourceClip?.kind === 'audio',
+      run: u.openPitch,
       scope: 'clip',
     },
     {
       id: 'separate',
       title: 'Separate source',
       keywords: 'stem separation separate stems isolate vocals accompaniment instrumental spleeter',
-      enabled: available && clip?.kind === 'audio',
+      enabled: !t?.locked && u.sourceClip?.kind === 'audio',
       run: () => u.open('separation'),
       scope: 'clip',
     },
@@ -513,18 +580,19 @@ export function commands(u: Studio): Action[] {
     { id: 'later', title: 'Nudge forward a frame', shortcut: defaults.later, run: () => sample(1) },
     {
       id: 'delete',
-      title: 'Delete selected clips',
+      title: area ? 'Delete time selection' : 'Delete selected clips',
       shortcut: defaults.delete,
-      enabled: available,
+      enabled: area || available,
       run: u.deleteClips,
-      scope: 'clip',
+      scope: area ? 'timeline' : 'clip',
     },
     {
       id: 'edit',
       title: 'Edit clip',
       shortcut: defaults.edit,
       run: () => {
-        u.dock = clip?.kind === 'midi' ? 'piano' : 'edit'
+        u.focusSource()
+        u.dock = u.clip?.kind === 'midi' ? 'piano' : 'edit'
         u.notify()
       },
       scope: 'clip',
@@ -697,6 +765,109 @@ export function commands(u: Studio): Action[] {
     { id: 'settings', title: 'Studio settings', run: () => u.open('settings') },
     { id: 'diagnostics', title: 'Audio diagnostics', run: () => u.open('diagnostics') },
     { id: 'palette', title: 'Find a command', shortcut: defaults.palette, run: () => u.open('palette') },
+    { id: 'tools', title: 'Studio tools', keywords: 'browse workflows', run: () => u.open('tools') },
+    {
+      id: 'portable-print',
+      title: 'Portable prints',
+      keywords: 'collaboration fallback freeze dry audio processors stems transfer',
+      run: () => u.open('portable-print'),
+    },
+    {
+      id: 'adr',
+      title: 'Dialogue and effects',
+      keywords: 'ADR streamer spotting approval timecode recording picture line effects sync',
+      run: () => u.open('adr'),
+    },
+    {
+      id: 'conform',
+      title: 'Picture changes',
+      keywords: 'ReConform EDL CMX move edit changes cuts compare video post',
+      run: () => u.open('conform'),
+    },
+    {
+      id: 'show',
+      title: 'Show setlist',
+      keywords: 'stage backing cue set rehearsal songs gig',
+      run: () => u.open('show'),
+    },
+    {
+      id: 'patch',
+      title: 'Playable instrument patch',
+      keywords: 'rack routing macros mxpatch library pressure',
+      run: () => u.open('patch'),
+    },
+    {
+      id: 'spatial',
+      title: 'Spatial audio',
+      keywords: 'surround multichannel quad 5.1 7.1 ADM fold-down',
+      run: () => u.open('spatial'),
+    },
+    {
+      id: 'aaf',
+      title: 'Import AAF audio',
+      keywords: 'editorial interchange linked audio timecode embedded',
+      run: () => u.open('aaf'),
+    },
+    {
+      id: 'release',
+      title: 'Album mastering',
+      keywords: 'release master sequence delivery continuous cue gapless crossfade',
+      run: () => u.open('release'),
+    },
+    {
+      id: 'articulations',
+      title: 'Articulations',
+      keywords: 'MIDI keyswitch expression map technique library',
+      run: () => u.open('articulations'),
+    },
+    {
+      id: 'arrangements',
+      title: 'Alternate arrangements',
+      keywords: 'scratch pad section structure compare versions promote ending',
+      run: () => u.open('arrangements'),
+    },
+    {
+      id: 'dawproject',
+      title: 'DAWproject exchange',
+      keywords: 'interchange import export editable session cross DAW',
+      run: () => u.open('dawproject'),
+    },
+    {
+      id: 'snapshots',
+      title: 'Mixer snapshots',
+      keywords: 'automation values punch capture scene mixer state',
+      run: () => u.open('snapshots'),
+    },
+    {
+      id: 'harmony',
+      title: 'Chords and harmony',
+      keywords: 'chord lane follow voicing bass progression',
+      run: () => u.open('harmony'),
+    },
+    {
+      id: 'transfer',
+      title: 'Import tracks',
+      keywords: 'selective transfer session data project clips routing replace',
+      run: () => u.open('transfer'),
+    },
+    {
+      id: 'groove',
+      title: 'Grooves and note chain',
+      keywords: 'MIDI transform groove timing velocity swing humanize',
+      run: () => u.open('groove'),
+    },
+    {
+      id: 'editSequences',
+      title: 'Manage command sequences',
+      keywords: 'macro shortcut batch edit actions',
+      run: () => u.open('sequences'),
+    },
+    ...getSequences().map((s) => ({
+      id: sequenceId(s),
+      title: s.name,
+      keywords: 'command sequence macro',
+      run: () => runSequence(u, s),
+    })),
   ]
 }
 export { bindings, shortcut, setBinding } from './shortcuts'
@@ -720,7 +891,12 @@ export function installKeys(u: Studio) {
   function onKey(e: KeyboardEvent) {
     if (u.booting || e.defaultPrevented || e.isComposing || e.getModifierState('AltGraph')) return
     if (u.job) {
-      if (e.key === 'Escape' && !u.job.finalizing) u.job.controller.abort()
+      // A cancelled task may synchronously re-open its dialog. Consume this
+      // escape so the browser does not immediately dismiss the retry view.
+      if (e.key === 'Escape' && !u.job.finalizing) {
+        e.preventDefault()
+        u.job.controller.abort()
+      }
       return
     }
     if (e.key === 'Escape') {
@@ -747,6 +923,7 @@ export function installKeys(u: Studio) {
           else if (!(e.target instanceof Element) || !e.target.closest('.roll-area,.score-panel')) {
             u.selected = []
             u.noteSelection = []
+            u.pointed = u.pasteRow = undefined
             u.range = undefined
           }
         }

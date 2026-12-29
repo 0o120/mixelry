@@ -1,0 +1,207 @@
+.harmony-editor,
+.harmony-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.harmony-summary,
+.harmony-actions,
+.harmony-lane,
+.harmony-footer,
+.harmony-notes td > div,
+.harmony-parts > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.harmony-summary h3,
+.harmony-summary span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.harmony-summary label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.harmony-editor p,
+.harmony-editor small,
+.harmony-summary span,
+.harmony-footer small {
+  font-size: 11px;
+  color: var(--sub);
+  line-height: 1.5;
+}
+.harmony-editor p[role='alert'] {
+  color: #ffb783;
+}
+.harmony-lane {
+  overflow: auto;
+  gap: 4px;
+  padding: 3px;
+  min-height: 48px;
+  background: #14191d;
+  border-radius: 5px;
+}
+.harmony-lane button,
+.harmony-part {
+  border: 1px solid transparent;
+  background: #272d34;
+  border-radius: 4px;
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.harmony-lane button {
+  min-width: 54px;
+  white-space: nowrap;
+}
+.harmony-lane button[aria-pressed='true'],
+.harmony-part[aria-pressed='true'] {
+  border-color: #8dba75;
+  color: var(--accent);
+  background: #283528;
+}
+.harmony-lane button:hover,
+.harmony-part:hover {
+  background: #303a44;
+}
+.harmony-fields {
+  display: grid;
+  grid-template-columns: 0.65fr 0.65fr 1.2fr 0.85fr 1.55fr 1fr;
+  gap: 8px;
+}
+.harmony-editor .field input,
+.harmony-editor .field select {
+  min-width: 0;
+  width: 100%;
+}
+.harmony-actions,
+.harmony-footer {
+  flex-wrap: wrap;
+}
+.harmony-actions strong {
+  min-width: 60px;
+  font-size: 15px;
+  color: var(--accent);
+}
+.harmony-actions .field {
+  flex: 1;
+}
+.harmony-actions .field input {
+  height: 26px;
+}
+.harmony-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.35fr;
+  gap: 10px;
+}
+.harmony-card {
+  background: #191d23;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 11px;
+}
+.harmony-card h3 {
+  font-size: 12px;
+  margin: 0;
+}
+.harmony-parts,
+.harmony-notes {
+  max-height: 196px;
+  overflow: auto;
+}
+.harmony-parts > div {
+  margin: 0 0 4px;
+}
+.harmony-part {
+  flex: 1;
+  min-width: 0;
+}
+.harmony-part span,
+.harmony-part small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+}
+.harmony-parts select {
+  max-width: 46%;
+  min-width: 0;
+  font-size: 11px;
+}
+.harmony-notes table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 11px;
+}
+.harmony-notes th {
+  position: sticky;
+  top: 0;
+  background: #20252c;
+  text-align: left;
+  color: var(--sub);
+  font-weight: 500;
+  z-index: 1;
+}
+.harmony-notes th,
+.harmony-notes td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #30353d;
+}
+.harmony-notes .changed {
+  color: var(--accent);
+}
+.harmony-notes select,
+.harmony-notes .num {
+  font-size: 11px;
+  height: 25px;
+  max-width: 66px;
+  min-width: 0;
+  padding: 2px 4px;
+}
+.harmony-notes .num {
+  width: 52px;
+}
+.harmony-editor .btn.icon {
+  height: 27px;
+  width: 27px;
+  min-width: 27px;
+  padding: 4px;
+}
+.harmony-footer .primary {
+  margin-left: auto;
+}
+@media (max-width: 660px) {
+  .harmony-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .harmony-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .harmony-footer .primary {
+    margin: 0;
+  }
+  .harmony-summary {
+    flex-wrap: wrap;
+  }
+  .harmony-footer small {
+    display: none;
+  }
+  .harmony-notes td,
+  .harmony-notes th {
+    padding: 3px;
+  }
+}

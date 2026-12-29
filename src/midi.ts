@@ -1,4 +1,6 @@
 import { controllerBytes } from './smf'
+import { PhraseCapture } from './phrase/capture'
+import type { Input } from './phrase/history'
 import { MidiJournal } from './midi-journal'
 import type { Destination } from './scenes'
 import { MidiSync } from './midi-sync'
@@ -17,7 +19,8 @@ import {
   type MappedAction,
   type MidiOut,
 } from './controller'
-import { preference, remember, type Studio } from './studio'
+import { preference, remember } from './preferences'
+import type { Studio } from './studio'
 
 /** Port choices are never inferred from a project. A user gesture is needed
  * for access, and external output requires a second explicit destination. */
@@ -37,6 +40,7 @@ export class Midi {
   mapping = preference<Assignment[]>('controller-assignments', [])
   take?: MidiTake
   readonly sync: MidiSync
+  readonly phrase: PhraseCapture
   private held = new HeldNotes()
   private clockSent = false
   private cueClock = false
@@ -49,13 +53,45 @@ export class Midi {
   private queue: MidiOut[] = []
   private queuedThrough = -1
   private lastFrame = -1
+  private lastPass = 0
   private outputTrack = ''
   private lastSong?: Song
   private source?: MIDIInput
   private portGeneration = 0
   private outgoing?: MIDIOutput & { clear?: () => void }
+  private mappedOutput?: { project: string; port: MIDIOutput }
+  private switchKeys = new Map<number, number>()
+  get techniquesEnabled() {
+    return (
+      !!this.mappedOutput &&
+      this.mappedOutput.project === this.u.project.id &&
+      this.mappedOutput.port === this.outgoing &&
+      this.outgoing.state === 'connected'
+    )
+  }
+  get canSendTechniques() {
+    return this.outgoing?.state === 'connected' && typeof this.outgoing.clear === 'function'
+  }
+  resetTechniques() {
+    if (this.mappedOutput || this.switchKeys.size) {
+      this.clearFuture()
+      this.mappedOutput = undefined
+      this.lastSong = undefined
+      this.queuedThrough = -1
+    }
+  }
+  setTechniques(active: boolean) {
+    this.resetTechniques()
+    if (active && this.canSendTechniques && this.outgoing) {
+      this.mappedOutput = { project: this.u.project.id, port: this.outgoing }
+      this.lastSong = undefined
+      this.queuedThrough = -1
+    }
+    this.u.notify()
+  }
   constructor(private u: Studio) {
     this.sync = new MidiSync(u)
+    this.phrase = new PhraseCapture(u)
     this.mapping = this.mapping.filter(
       (m) =>
         m &&
@@ -80,7 +116,10 @@ export class Midi {
         ].includes(m.action),
     )
     window.addEventListener('blur', () => this.panic())
-    window.addEventListener('pagehide', () => this.disconnect())
+    window.addEventListener('pagehide', () => {
+      this.phrase.clear()
+      this.disconnect()
+    })
   }
   get recording() {
     return !!this.take
@@ -116,6 +155,9 @@ export class Midi {
       this.outgoing = undefined
       this.u.notify()
     }
+    const now = performance.now()
+    for (const [key, until] of this.switchKeys) if (until >= now) this.send([0x80 | (key >> 7), key & 127, 0])
+    this.switchKeys.clear()
   }
   setClock(active: boolean) {
     if (active === this.clock || (active && this.sync.follow)) return
@@ -131,6 +173,7 @@ export class Midi {
     this.u.notify()
   }
   panic = () => {
+    this.phrase.boundary()
     this.u.live.releasePads()
     const position = this.u.transport.recordPosition()
     this.take?.release(position.frame, position.pass)
@@ -149,6 +192,7 @@ export class Midi {
     }
   }
   disconnect = () => {
+    this.resetTechniques()
     ++this.portGeneration
     ++this.requesting
     this.pending = false
@@ -212,6 +256,7 @@ export class Midi {
         if (this.source) {
           this.source.onmidimessage = (e) => {
             if (e.data && e.data[0] >= 0xf0) {
+              if (this.u.panel === 'show') return
               this.sync.receive(e.data, e.timeStamp)
               return
             }
@@ -224,6 +269,7 @@ export class Midi {
         }
       }
       if (out !== this.outgoing || out?.state === 'disconnected') {
+        this.resetTechniques()
         this.stopOutput()
         this.panic()
         if (this.outgoing) void this.outgoing.close().catch(() => undefined)
@@ -298,6 +344,16 @@ export class Midi {
     u.notify()
   }
   receive(m: InputMessage, timestamp = performance.now()) {
+    // A stage cue can only address its own opt-in local rack. It cannot
+    // remap another command, forward hardware messages or arm a recorder.
+    if (this.u.panel === 'show') {
+      const id = this.u.showInput
+      if (id && this.u.pairOwner === 'show') {
+        if (m.kind === 'note') this.u.transport.note(id, m.pitch, m.velocity, m.channel)
+        else this.u.transport.control(id, m.cc, m.value, m.channel)
+      }
+      return
+    }
     if (this.u.capture.calibration) return
     if (this.u.live.map(m)) return
     if (m.kind === 'control' && m.cc >= 0 && m.cc < 128) {
@@ -330,9 +386,9 @@ export class Midi {
       track = this.held.release(m.channel, m.pitch) ?? track
     }
     if (findTrack(u.song, track)?.kind !== 'instrument') return
-    const { frame: f, pass } = u.transport.recordPosition(
-      clamp(timestamp, performance.now() - 250, performance.now()),
-    )
+    const now = performance.now()
+    const stamp = Number.isFinite(timestamp) ? clamp(timestamp, now - 250, now) : now
+    const { frame: f, pass } = u.transport.recordPosition(stamp)
     this.take?.add(m, f, pass)
     u.live.receive(m, f)
     if (m.kind === 'note') {
@@ -341,15 +397,25 @@ export class Midi {
         u.warn('Too many overlapping MIDI notes. Released all held keys.')
         return
       }
+      this.phrase.receive('device', track, m, stamp, { frame: f, pass })
       u.transport.note(track, m.pitch, m.velocity, m.channel)
       if (this.thru)
         this.send([(m.velocity ? 0x90 : 0x80) | m.channel, m.pitch, m.velocity || m.releaseVelocity || 0])
     } else {
+      this.phrase.receive('device', track, m, stamp, { frame: f, pass })
       u.transport.control(track, m.cc, m.value, m.channel)
       if (this.thru) this.send(controllerBytes({ ...m, tick: 0 }))
     }
   }
-  keyboard(trackId: string, pitch: number, velocity: number, channel = 0) {
+  keyboard(
+    trackId: string,
+    pitch: number,
+    velocity: number,
+    channel = 0,
+    source: Input | 'preview' = 'typing',
+  ) {
+    if (source !== 'preview')
+      this.phrase.receive(source, trackId, { kind: 'note', pitch, velocity, channel }, performance.now())
     this.u.transport.note(trackId, pitch, velocity, channel)
     if (this.take?.trackId === trackId) {
       const { frame, pass } = this.u.transport.recordPosition()
@@ -360,6 +426,7 @@ export class Midi {
     if (this.thru) this.send([(velocity ? 0x90 : 0x80) | channel, pitch, velocity])
   }
   createTake(trackId: string, start: number, song: Song, target?: Destination) {
+    this.phrase.boundary()
     const u = this.u
     let journal: MidiJournal | undefined
     try {
@@ -466,6 +533,7 @@ export class Midi {
     this.outputTrack = this.take?.trackId || this.target || this.u.trackId
     this.lastSong = undefined
     this.lastFrame = this.queuedThrough = -1
+    this.lastPass = 0
     this.cueClock = this.clock
     this.timer = window.setInterval(() => this.fill(), 20)
     this.fill()
@@ -490,13 +558,15 @@ export class Midi {
       this.u.transport.buffering
     )
       return
-    const frame = this.u.cursor(),
+    const { frame, pass } = this.u.transport.recordPosition(),
       s = this.u.song
     const now = performance.now()
     const last = this.lastSong
     const affected =
       !last ||
       last.tempo !== s.tempo ||
+      last.grooves !== s.grooves ||
+      last.chords !== s.chords ||
       last.loop !== s.loop ||
       last.loopEnabled !== s.loopEnabled ||
       last.tracks.length !== s.tracks.length ||
@@ -505,17 +575,14 @@ export class Midi {
         return (
           t.id !== before.id ||
           t.clips !== before.clips ||
+          t.instrument?.techniques !== before.instrument?.techniques ||
           t.midiInput !== before.midiInput ||
           t.muted !== before.muted
         )
       })
-    if (
-      affected ||
-      frame < this.lastFrame - 512 ||
-      frame > this.queuedThrough + 240 ||
-      this.queuedThrough < 0
-    ) {
-      const wrap = frame < this.lastFrame - 512
+    const wrap = frame < this.lastFrame - 512 || (this.lastFrame >= 0 && pass > this.lastPass)
+    this.lastPass = pass
+    if (affected || wrap || frame > this.queuedThrough + 240 || this.queuedThrough < 0) {
       this.clearFuture()
       if (this.clock && (this.cueClock || wrap)) {
         this.cueClock = false
@@ -529,9 +596,20 @@ export class Midi {
           this.u.warn('MIDI clock stopped. The playhead is beyond the song position range.')
         }
       }
-      if (this.lastFrame >= 0) for (let ch = 0; ch < 16; ch++) this.send([0xb0 | ch, 123, 0])
+      if (this.lastFrame >= 0)
+        for (let ch = 0; ch < 16; ch++) {
+          this.send([0xb0 | ch, 64, 0])
+          this.send([0xb0 | ch, 123, 0])
+        }
       this.lastSong = s
-      this.queue = outputEvents(s, this.outputTrack)
+      try {
+        this.queue = outputEvents(s, this.outputTrack, this.techniquesEnabled)
+      } catch (error) {
+        this.stopOutput()
+        this.resetTechniques()
+        this.u.warn('MIDI output stopped. ' + (error as Error).message)
+        return
+      }
       for (const event of chase(this.queue, frame)) this.send(event, now)
       this.queuedThrough = frame
     }
@@ -552,7 +630,16 @@ export class Midi {
         return
       }
       const event = this.queue[i]
-      this.send(event.data, now + (Math.max(0, event.frame - frame) * 1000) / RATE)
+      const due = now + (Math.max(0, event.frame - frame) * 1000) / RATE
+      if (event.switchKey) {
+        if (!this.techniquesEnabled) continue
+        const [status, pitch] = event.data
+        const key = (status & 15) * 128 + pitch
+        if (status >> 4 === 9) this.switchKeys.set(key, Infinity)
+        else if (this.switchKeys.has(key)) this.switchKeys.set(key, due)
+        else continue
+      }
+      this.send(event.data, due)
     }
     if (this.clock) {
       const map = this.u.map

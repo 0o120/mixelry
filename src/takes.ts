@@ -12,15 +12,24 @@ export type TakePlan = {
   offset: number
   replace: boolean
 }
-export function cutHole(track: Track, range: Range, s: Song, assets: Project['assets']) {
+export function cutHole(
+  track: Track,
+  range: Range,
+  s: Song,
+  assets: Project['assets'],
+  rightIds?: Map<string, string>,
+) {
   const map = new TempoMap(s.tempo)
   track.clips = track.clips.flatMap((c) => {
     const end = c.start + c.length
     if (end <= range.start || c.start >= range.end) return [c]
     const slices = []
     if (c.start < range.start) slices.push(sliceClip(c, { start: c.start, end: range.start }, map, assets))
-    if (end > range.end)
-      slices.push(sliceClip(c, { start: range.end, end }, map, assets, c.start < range.start))
+    if (end > range.end) {
+      const after = sliceClip(c, { start: range.end, end }, map, assets, c.start < range.start)
+      rightIds?.set(c.id, after.id)
+      slices.push(after)
+    }
     return slices
   })
 }
@@ -40,14 +49,16 @@ export function placeTake(s: Song, asset: Asset, plan: TakePlan, assets: Project
       )
   }
   const placed: AudioClip[] = []
+  // One loop capture has one performance identity. The track plus this
+  // key identifies a lane set, and the positive index identifies a pass.
+  const group = id()
   for (const route of plan.routes) {
     let track = findTrack(s, route.id)
     if (!track || track.kind !== 'audio' || track.locked) {
       track = newTrack('audio', 'Recovered input', s.tracks.length)
       s.tracks.push(track)
     }
-    const group = id(),
-      duration = Math.round((asset.frames * RATE) / asset.rate)
+    const duration = Math.round((asset.frames * RATE) / asset.rate)
     const list: AudioClip[] = []
     let source = 0,
       position = plan.start - plan.offset
@@ -128,7 +139,7 @@ export function retainPasses(t: Track, originals: ReadonlyMap<string, string>) {
     if (c.kind !== 'audio' || !c.take?.index || c.muted)
       throw Error('This loop take changed before the split could finish.')
     groups.add(c.take.group)
-    clips.push({ ...c, id: kept, muted: true }, { ...c, take: { ...c.take, index: 0 } })
+    clips.push({ ...c, id: kept, muted: true }, { ...c, take: { ...c.take, pass: c.take.index, index: 0 } })
   }
   if (groups.size)
     t.clips = clips.filter(
@@ -155,7 +166,8 @@ export function compSelection(
   if (!audible.length) throw Error('Choose an active take before comping.')
   function copy(c: AudioClip, a: number, b: number) {
     const piece = sliceClip(c, { start: a, end: b }, map, assets, true) as AudioClip
-    piece.take = { group: group!, index: 0, rating: c.take?.rating ?? 0 }
+    const pass = c.take?.index || c.take?.pass
+    piece.take = { group: group!, index: 0, rating: c.take?.rating ?? 0, ...(pass ? { pass } : {}) }
     piece.name = 'Comp · ' + c.name.replace(/^Comp · /, '')
     piece.muted = false
     return piece

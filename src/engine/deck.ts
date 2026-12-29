@@ -2,7 +2,7 @@ import type { CueMix, Song } from '../model'
 import { PageCache, type SourceMap } from './pages'
 import { bound, gain } from './math'
 import { BLOCK, Renderer, endFrame, type Meters, type TapSink } from './render'
-import type { Audition } from './protocol'
+import type { Audition, CueBus } from './protocol'
 import type { ChannelWindow } from './observe'
 import type { MixerMove } from './edits'
 import { FadeHistory } from './transition'
@@ -19,6 +19,7 @@ type Launch = {
   previous: Renderer
   previousEnd: number
   previousCue?: CueMix
+  previousCueB?: CueMix
   previousWraps: number
 }
 type PendingReference = { renderer: Renderer; mode: Audition; db: number; end: number; same: boolean }
@@ -46,6 +47,78 @@ class ClickGate {
   }
 }
 
+class CueControl {
+  readonly click = new ClickGate()
+  mix?: CueMix
+  level = 0
+  goal = 0
+  ramp = 0
+  retiring = false
+  lastL = 0
+  lastR = 0
+  outgoingL = 0
+  outgoingR = 0
+  constructor(readonly bus: CueBus) {}
+  set(mix?: CueMix, ramp = 0) {
+    const goal = mix ? gain(bound(mix.gainDb, -120, 12)) : 0
+    // A graph replacement or send rename can arrive during a fader move.
+    // Its nominal level is already the target. Preserve the active slope.
+    if (mix && this.mix && !this.retiring && goal === this.goal) {
+      this.mix = mix
+      return
+    }
+    this.goal = goal
+    this.ramp = ramp
+    this.retiring = !!(!mix && this.mix && ramp)
+    if (this.retiring) return
+    this.mix = mix
+    if (!ramp) this.level = this.goal
+  }
+  settle(renderer: Renderer) {
+    this.ramp = 0
+    this.level = this.goal
+    if (this.retiring) {
+      this.retiring = false
+      this.mix = undefined
+      renderer.configureCue(undefined, 0, this.bus)
+    }
+  }
+  countIn(
+    renderer: Renderer,
+    click: Float32Array,
+    l: Float32Array | undefined,
+    r: Float32Array | undefined,
+    n: number,
+  ) {
+    if (!this.mix || !l || !r) return
+    if (this.click.active) for (let i = 0; i < n; i++) l[i] = r[i] = click[i] * this.click.next()
+    this.fader(renderer, l, r, 0, n)
+  }
+  fader(
+    renderer: Renderer,
+    l: Float32Array | undefined,
+    r: Float32Array | undefined,
+    offset: number,
+    n: number,
+  ) {
+    if (!this.mix || !l || !r) return
+    for (let i = offset; i < offset + n; i++) {
+      if (this.ramp) this.level += (this.goal - this.level) / this.ramp--
+      l[i] = Number.isFinite(l[i]) ? l[i] * this.level : 0
+      r[i] = Number.isFinite(r[i]) ? r[i] * this.level : 0
+    }
+    if (this.retiring && !this.ramp) this.settle(renderer)
+  }
+  hold() {
+    this.outgoingL = this.lastL
+    this.outgoingR = this.lastR
+    return !!(this.lastL || this.lastR)
+  }
+  clear() {
+    this.lastL = this.lastR = this.outgoingL = this.outgoingR = 0
+  }
+}
+
 /** Sample-clock transport shared with the variable-quantum test harness.
  * Both buses advance together during A/B. Previews and count-in clicks are
  * mixed after the tap and are never passed to the offline render worker.
@@ -57,7 +130,8 @@ export class Deck {
   continuous = false
   wraps = 0
   private readonly directClick = new ClickGate()
-  private readonly auxClick = new ClickGate()
+  private readonly cueA = new CueControl('a')
+  private readonly cueB = new CueControl('b')
   get click() {
     return this.directClick.enabled
   }
@@ -72,7 +146,7 @@ export class Deck {
   private readonly transition: number
   private readonly history: FadeHistory
   private before?: Renderer
-  private pendingStretch?: { renderer: Renderer; end: number }
+  private pendingStretch?: { renderer: Renderer; end: number; cue?: CueMix; cueB?: CueMix }
   private writing?: WriteSession
   private fade = 0
   private wait = 0
@@ -114,23 +188,15 @@ export class Deck {
   private pulses = new Float64Array(0)
   private countSubdivision = 1
   private held = 0
-  private cue?: CueMix
-  private cueGain = 0
-  private cueGoal = 0
-  private cueRamp = 0
-  private cueRetiring = false
   private preview = 0
   private lastL = 0
   private lastR = 0
   private transitionL = 0
   private transitionR = 0
-  private lastCueL = 0
-  private lastCueR = 0
-  private transitionCueL = 0
-  private transitionCueR = 0
   private resumeBuffered = false
   private enteredAtLoop = false
   private ramp = 0
+  private guardB = 0
   readonly pages = new PageCache()
   constructor(song: Song, sources: SourceMap, rate: number, stretchPreview?: ReadonlySet<string>) {
     this.rate = rate
@@ -139,6 +205,7 @@ export class Deck {
     this.renderer = new Renderer(song, sources, rate, this.pages, undefined, stretchPreview)
     this.renderer.setLoop(song.loopEnabled ? song.loop : undefined)
     this.setCue(song.cue)
+    if (song.cueB) this.setCue(song.cueB, 'b')
     this.limit = endFrame(song, sources, this.rate)
   }
   get frame() {
@@ -156,6 +223,12 @@ export class Deck {
     this.observer = observer
     this.renderer.observe(observer)
   }
+  mixReference(moves: MixerMove[], mode: Audition, db: number) {
+    const target = this.pendingReference?.renderer ?? this.compare
+    if (!target) return
+    target.mix(moves, this.playing)
+    this.switch(mode, db)
+  }
   get referenceWaiting() {
     return !!this.pendingReference
   }
@@ -167,6 +240,8 @@ export class Deck {
   }
   meters(): Meters {
     const values = this.renderer.meters()
+    this.renderer.vocalMeters(values)
+    this.compare?.vocalMeters(values)
     values[this.renderer.song.master.id] = [this.peakL, this.peakR]
     this.peakL = this.peakR = 0
     return values
@@ -181,15 +256,30 @@ export class Deck {
     this.peakL = a
     this.peakR = b
   }
-  setCue(mix?: CueMix) {
-    this.auxClick.set(!!mix?.click, this.clickFade())
-    this.cueGoal = mix ? gain(bound(mix.gainDb, -120, 12)) : 0
-    this.cueRamp = this.playing || this.held || this.preview > 0 ? Math.round(this.rate * 0.005) : 0
-    this.cueRetiring = !!(!mix && this.cue && this.cueRamp)
-    if (this.cueRetiring) return
-    this.cue = mix
-    if (!this.cueRamp) this.cueGain = this.cueGoal
-    this.renderer.configureCue(mix, this.cueRamp)
+  get hasCueB() {
+    return !!(this.cueB.mix || this.launch?.renderer.song.cueB)
+  }
+  setCue(mix?: CueMix, bus: CueBus = 'a') {
+    const control = bus === 'a' ? this.cueA : this.cueB
+    if (bus === 'b' && mix) this.history.enableB()
+    control.click.set(!!mix?.click, this.clickFade(true))
+    const ramp = this.playing || this.held || this.preview > 0 ? Math.round(this.rate * 0.005) : 0
+    control.set(mix, ramp)
+    if (!control.retiring) this.renderer.configureCue(mix, ramp, bus)
+    // A pending media handoff is already constructed but may spend many
+    // callbacks waiting for pages. Keep it in sync with scalar cue edits.
+    if (this.pendingStretch) {
+      if (bus === 'a') this.pendingStretch.cue = mix
+      else this.pendingStretch.cueB = mix
+      this.pendingStretch.renderer.configureCue(mix, 0, bus)
+    }
+  }
+  private prepareCues(renderer: Renderer, song: Song) {
+    renderer.configureCue(song.cue)
+    if (song.cueB) {
+      this.history.enableB()
+      renderer.configureCue(song.cueB, 0, 'b')
+    }
   }
   get queued() {
     return this.launch?.frame
@@ -251,7 +341,7 @@ export class Deck {
     if ((this.compare && !this.detaching) || this.pendingReference)
       throw new Error('Stop version comparison before launching a scene.')
     const next = new Renderer(song, sources, this.rate, this.pages)
-    next.configureCue(song.cue)
+    this.prepareCues(next, song)
     next.setLoop(!this.bounded && song.loopEnabled ? song.loop : undefined)
     const first =
       this.frame + Math.ceil((frame - this.frame) / this.renderer.step - 1e-8) * this.renderer.step
@@ -275,7 +365,8 @@ export class Deck {
       end: endFrame(song, sources, this.rate),
       previous: this.renderer,
       previousEnd: this.limit,
-      previousCue: this.cue,
+      previousCue: this.cueA.mix,
+      previousCueB: this.cueB.mix,
       previousWraps: this.wraps,
     }
     this.checkLaunch()
@@ -312,10 +403,8 @@ export class Deck {
       prior.observe(this.observer)
       this.wraps = active.previousWraps
       this.limit = active.previousEnd
-      this.cue = active.previousCue
-      this.cueRetiring = false
-      this.cueGoal = this.cueGain = this.cue ? gain(bound(this.cue.gainDb, -120, 12)) : 0
-      this.cueRamp = 0
+      this.cueA.set(active.previousCue)
+      this.cueB.set(active.previousCueB)
       this.nextClick(true)
       return
     }
@@ -349,10 +438,8 @@ export class Deck {
     this.unconfirmed = next
     this.renderer = next.renderer
     this.renderer.observe(this.observer)
-    this.cue = next.renderer.song.cue
-    this.cueRetiring = false
-    this.cueGoal = this.cueGain = this.cue ? gain(bound(this.cue.gainDb, -120, 12)) : 0
-    this.cueRamp = 0
+    this.cueA.set(next.renderer.song.cue)
+    this.cueB.set(next.renderer.song.cueB)
     this.limit = next.end
     this.before = undefined
     this.fade = this.wait = this.fill = 0
@@ -397,7 +484,7 @@ export class Deck {
     this.cancel()
     const next = new Renderer(song, sources, this.rate, this.pages, writes, stretchPreview)
     const end = endFrame(song, sources, this.rate)
-    next.configureCue(song.cue)
+    this.prepareCues(next, song)
     next.setLoop(!this.bounded && song.loopEnabled ? song.loop : undefined)
     const stretch = stretchPreview || this.renderer.stretchPreview || this.pendingStretch
     this.pendingStretch = undefined
@@ -407,7 +494,7 @@ export class Deck {
     // Keep the outgoing graph advancing until the new reader can actually
     // play at the same cursor. A later plan supersedes this one atomically.
     if (stretch && !this.recording && this.playing && next.need(this.frame, 4096, true).length) {
-      this.pendingStretch = { renderer: next, end }
+      this.pendingStretch = { renderer: next, end, cue: song.cue, cueB: song.cueB }
       this.limit = Math.max(this.limit, end)
       return
     }
@@ -417,9 +504,9 @@ export class Deck {
     const pending = this.pendingStretch
     if (!pending || (!force && pending.renderer.need(this.frame, 4096, true).length)) return
     this.pendingStretch = undefined
-    this.install(pending.renderer, pending.end)
+    this.install(pending.renderer, pending.end, pending)
   }
-  private install(next: Renderer, end: number) {
+  private install(next: Renderer, end: number, cues: Pick<Song, 'cue' | 'cueB'> = next.song) {
     const song = next.song
     this.compare?.setLoop(!this.bounded && song.loopEnabled ? song.loop : undefined)
     next.seek(this.frame, true)
@@ -458,10 +545,8 @@ export class Deck {
     this.before = this.playing || previewing ? previousRenderer : undefined
     this.fade = this.before ? this.transition : 0
     this.renderer = next
-    this.cue = song.cue
-    this.cueRetiring = false
-    this.cueGoal = this.cueGain = this.cue ? gain(bound(this.cue.gainDb, -120, 12)) : 0
-    this.cueRamp = 0
+    this.cueA.set(cues.cue)
+    this.cueB.set(cues.cueB)
     this.limit = end
     this.nextClick(true)
   }
@@ -527,8 +612,8 @@ export class Deck {
       this.glide = 0
     }
   }
-  private clickFade() {
-    return this.playing && !this.count && this.clickAge < this.rate * 0.038
+  private clickFade(cue = false) {
+    return this.playing && (cue || !this.count) && this.clickAge < this.rate * 0.038
       ? Math.round(this.rate * 0.003)
       : 0
   }
@@ -542,26 +627,66 @@ export class Deck {
       this.clickTick = r.meter.nextBeat(this.clickTick, this.subdivisions)
       this.clickFrame = r.tempo.tickToFrame(this.clickTick)
     }
-    this.auxClick.set(!!this.cue?.click && !this.cueRetiring, this.clickFade())
+    this.cueA.click.set(!!this.cueA.mix?.click && !this.cueA.retiring, this.clickFade(true))
+    this.cueB.click.set(!!this.cueB.mix?.click && !this.cueB.retiring, this.clickFade(true))
     if (!preservePulse) {
       this.clickAge = Infinity
       this.directClick.reset()
-      this.auxClick.reset()
+      this.cueA.click.reset()
+      this.cueB.click.reset()
     }
   }
   private smoothStop(force = false) {
     this.transitionL = this.lastL
     this.transitionR = this.lastR
-    this.transitionCueL = this.lastCueL
-    this.transitionCueR = this.lastCueR
-    this.ramp = force || this.lastL || this.lastR || this.lastCueL || this.lastCueR ? this.transition : 0
+    const a = this.cueA.hold(),
+      b = this.cueB.hold()
+    this.ramp = force || this.lastL || this.lastR || a ? this.transition : 0
+    this.guardB = force || b ? this.transition : 0
   }
   resumeFromScrub(frame?: number) {
     if (frame !== undefined) this.seek(frame)
     this.lastL = this.lastR = this.transitionL = this.transitionR = 0
-    this.lastCueL = this.lastCueR = this.transitionCueL = this.transitionCueR = 0
+    this.cueA.clear()
+    this.cueB.clear()
     this.resumeBuffered = false
     this.ramp = this.playing ? this.transition : 0
+    this.guardB = this.ramp
+  }
+  /** Exercise the real deck and cue routing once before connecting a cold
+   * tuned graph to the hardware clock. The output is discarded, no input is
+   * read, and the rehearsal leaves no delay contents, clock or crossfade. */
+  warmVocalPath() {
+    if (
+      this.playing ||
+      this.recording ||
+      this.compare ||
+      this.tap ||
+      this.launch ||
+      this.held ||
+      this.frame !== 0 ||
+      this.renderer.latency > 4096 ||
+      !this.renderer.latency ||
+      this.renderer.pendingNotes
+    )
+      return
+    const mainL = new Float32Array(128),
+      mainR = mainL.slice(),
+      cueL = mainL.slice(),
+      cueR = mainL.slice()
+    const auxL = this.cueB.mix ? mainL.slice() : undefined,
+      auxR = this.cueB.mix ? mainL.slice() : undefined
+    this.renderer.observe(undefined)
+    try {
+      this.play(0, false, 0, true)
+      for (let i = 0; i < 48; i++) this.render(mainL, mainR, cueL, cueR, auxL, auxR)
+    } finally {
+      this.stop()
+      this.resumeFromScrub(0)
+      this.ended = false
+      this.meters()
+      this.renderer.observe(this.observer)
+    }
   }
   seek(frame: number) {
     this.checkStretch(true)
@@ -571,6 +696,8 @@ export class Deck {
     if (this.playing) this.smoothStop(true)
     this.resumeBuffered = false
     this.renderer.seek(frame)
+    this.cueA.settle(this.renderer)
+    this.cueB.settle(this.renderer)
     if (this.detaching) this.releaseReference()
     this.outgoing = undefined
     this.outgoingGain = 0
@@ -713,6 +840,8 @@ export class Deck {
     preview: boolean,
     cueL?: Float32Array,
     cueR?: Float32Array,
+    cueBL?: Float32Array,
+    cueBR?: Float32Array,
   ) {
     if (!this.before || !this.fade) return
     const length = Math.min(size, this.fade + this.fill)
@@ -725,9 +854,13 @@ export class Deck {
       else f = this.fade-- / this.transition
       l[j] += (history.left[i] - l[j]) * f
       r[j] += (history.right[i] - r[j]) * f
-      if (this.cue && cueL && cueR) {
+      if (this.cueA.mix && cueL && cueR) {
         cueL[j] += (history.cueL[i] - cueL[j]) * f
         cueR[j] += (history.cueR[i] - cueR[j]) * f
+      }
+      if (this.cueB.mix && cueBL && cueBR && history.cueBL && history.cueBR) {
+        cueBL[j] += (history.cueBL[i] - cueBL[j]) * f
+        cueBR[j] += (history.cueBR[i] - cueBR[j]) * f
       }
     }
     if (!this.fade) this.before = undefined
@@ -735,15 +868,31 @@ export class Deck {
   /** A page wait must finish the outgoing edge even though the transport
    * cannot advance. Resume from the last emitted value, including silence.
    * A cold first Play still begins at the exact original PCM sample. */
-  buffer(l: Float32Array, r: Float32Array, cueL?: Float32Array, cueR?: Float32Array) {
+  buffer(
+    l: Float32Array,
+    r: Float32Array,
+    cueL?: Float32Array,
+    cueR?: Float32Array,
+    cueBL?: Float32Array,
+    cueBR?: Float32Array,
+  ) {
     l.fill(0)
     r.fill(0)
     cueL?.fill(0)
     cueR?.fill(0)
+    cueBL?.fill(0)
+    cueBR?.fill(0)
     if (this.ramp && this.playing) this.resumeBuffered = true
-    this.guard(l, r, cueL, cueR)
+    this.guard(l, r, cueL, cueR, cueBL, cueBR)
   }
-  render(l: Float32Array, r: Float32Array, cueL?: Float32Array, cueR?: Float32Array) {
+  render(
+    l: Float32Array,
+    r: Float32Array,
+    cueL?: Float32Array,
+    cueR?: Float32Array,
+    cueBL?: Float32Array,
+    cueBR?: Float32Array,
+  ) {
     if (this.resumeBuffered) {
       this.smoothStop(true)
       this.resumeBuffered = false
@@ -752,13 +901,16 @@ export class Deck {
       cueL.fill(0)
       cueR.fill(0)
     }
+    if (cueBL && cueBR) {
+      cueBL.fill(0)
+      cueBR.fill(0)
+    }
     let offset = 0
     if (this.count) {
       offset = Math.min(l.length, this.count)
       this.countIn(l, r, offset)
-      if (this.cue?.click && cueL && cueR) {
-        for (let j = 0; j < offset; j++) cueL[j] = cueR[j] = l[j] * this.cueGain
-      }
+      this.cueA.countIn(this.renderer, l, cueL, cueR, offset)
+      this.cueB.countIn(this.renderer, l, cueBL, cueBR, offset)
     }
     while (offset < l.length) {
       if (this.playing && this.frame >= this.stopAt - 1e-8) this.finishRange()
@@ -771,10 +923,11 @@ export class Deck {
       if (!this.playing) {
         if (this.held || this.preview > 0 || renderer.pendingNotes) {
           if (renderer.pendingNotes) this.preview = Math.max(this.preview, this.rate * 12)
-          renderer.render(l, r, offset, size, true, false, cueL, cueR)
-          if (this.before) this.crossfade(l, r, offset, size, true, cueL, cueR)
+          renderer.render(l, r, offset, size, true, false, cueL, cueR, cueBL, cueBR)
+          if (this.before) this.crossfade(l, r, offset, size, true, cueL, cueR, cueBL, cueBR)
           this.measure(l, r, offset, size)
-          this.cueFader(cueL, cueR, offset, size)
+          this.cueA.fader(renderer, cueL, cueR, offset, size)
+          if (this.cueB.mix) this.cueB.fader(renderer, cueBL, cueBR, offset, size)
           this.preview -= size
         } else {
           l.fill(0, offset, offset + size)
@@ -832,8 +985,8 @@ export class Deck {
         if (launch.following) launch.renderer.render(this.left, this.right, 0, size, false, true)
       }
       if (this.before && (this.wait || this.fill)) {
-        this.before.render(l, r, offset, size, false, false, cueL, cueR)
-        this.history.mix(l, r, offset, size, cueL, cueR)
+        this.before.render(l, r, offset, size, false, false, cueL, cueR, cueBL, cueBR)
+        this.history.mix(l, r, offset, size, cueL, cueR, cueBL, cueBR)
         if (this.wait) {
           this.wait -= size
           renderer.advanceCompensation(size)
@@ -843,8 +996,8 @@ export class Deck {
         }
         if (!this.wait && !this.fill) this.before.capture()
       } else {
-        renderer.render(l, r, offset, size, false, false, cueL, cueR)
-        if (this.before) this.crossfade(l, r, offset, size, false, cueL, cueR)
+        renderer.render(l, r, offset, size, false, false, cueL, cueR, cueBL, cueBR)
+        if (this.before) this.crossfade(l, r, offset, size, false, cueL, cueR, cueBL, cueBR)
       }
       if (this.compare || this.glide) {
         if (this.compare) this.compare.render(this.left, this.right, 0, size)
@@ -886,10 +1039,14 @@ export class Deck {
             cueL[offset + i] *= scale
             cueR[offset + i] *= scale
           }
+          if (cueBL && cueBR) {
+            cueBL[offset + i] *= scale
+            cueBR[offset + i] *= scale
+          }
         }
       }
       this.measure(l, r, offset, size)
-      if (this.directClick.active || this.auxClick.active) {
+      if (this.directClick.active || this.cueA.click.active || this.cueB.click.active) {
         for (let i = 0; i < size; i++) {
           if (frame + i * step >= this.clickFrame - 1e-8) {
             this.tick(
@@ -905,17 +1062,26 @@ export class Deck {
             l[offset + i] += level
             r[offset + i] += level
           }
-          if (this.auxClick.active) {
-            const level = sample * this.auxClick.next()
+          if (this.cueA.click.active) {
+            const level = sample * this.cueA.click.next()
             if (cueL && cueR) {
               cueL[offset + i] += level
               cueR[offset + i] += level
             }
           }
+          if (this.cueB.click.active) {
+            const level = sample * this.cueB.click.next()
+            if (cueBL && cueBR) {
+              cueBL[offset + i] += level
+              cueBR[offset + i] += level
+            }
+          }
         }
-        if (!this.directClick.active && !this.auxClick.active) this.clickAge = Infinity
+        if (!this.directClick.active && !this.cueA.click.active && !this.cueB.click.active)
+          this.clickAge = Infinity
       } else if (this.clickFrame < this.frame) this.nextClick()
-      this.cueFader(cueL, cueR, offset, size)
+      this.cueA.fader(renderer, cueL, cueR, offset, size)
+      if (this.cueB.mix) this.cueB.fader(renderer, cueBL, cueBR, offset, size)
       offset += size
     }
     if (this.writing && this.frame >= this.writing.end) this.endWrite()
@@ -930,9 +1096,16 @@ export class Deck {
       this.outgoingGain = 0
       if (this.detaching) this.releaseReference()
     }
-    this.guard(l, r, cueL, cueR)
+    this.guard(l, r, cueL, cueR, cueBL, cueBR)
   }
-  private guard(l: Float32Array, r: Float32Array, cueL?: Float32Array, cueR?: Float32Array) {
+  private guard(
+    l: Float32Array,
+    r: Float32Array,
+    cueL?: Float32Array,
+    cueR?: Float32Array,
+    cueBL?: Float32Array,
+    cueBR?: Float32Array,
+  ) {
     if (this.ramp) {
       const n = Math.min(l.length, this.ramp)
       for (let i = 0; i < n; i++) {
@@ -941,29 +1114,30 @@ export class Deck {
         l[i] += (this.transitionL - l[i]) * blend
         r[i] += (this.transitionR - r[i]) * blend
         if (cueL && cueR) {
-          cueL[i] += (this.transitionCueL - cueL[i]) * blend
-          cueR[i] += (this.transitionCueR - cueR[i]) * blend
+          cueL[i] += (this.cueA.outgoingL - cueL[i]) * blend
+          cueR[i] += (this.cueA.outgoingR - cueR[i]) * blend
         }
       }
+    }
+    // A sounding B cue must never start a ramp on the main output.
+    if (this.guardB) {
+      const n = Math.min(l.length, this.guardB)
+      if (cueBL && cueBR)
+        for (let i = 0; i < n; i++) {
+          const phase = this.guardB-- / this.transition
+          const blend = phase * phase * (3 - 2 * phase)
+          cueBL[i] += (this.cueB.outgoingL - cueBL[i]) * blend
+          cueBR[i] += (this.cueB.outgoingR - cueBR[i]) * blend
+        }
+      else this.guardB -= n
     }
     if (l.length) {
       this.lastL = l[l.length - 1]
       this.lastR = r[r.length - 1]
-      this.lastCueL = cueL?.[l.length - 1] ?? 0
-      this.lastCueR = cueR?.[l.length - 1] ?? 0
-    }
-  }
-  private cueFader(l: Float32Array | undefined, r: Float32Array | undefined, offset: number, n: number) {
-    if (!this.cue || !l || !r) return
-    for (let i = offset; i < offset + n; i++) {
-      if (this.cueRamp) this.cueGain += (this.cueGoal - this.cueGain) / this.cueRamp--
-      l[i] = Number.isFinite(l[i]) ? l[i] * this.cueGain : 0
-      r[i] = Number.isFinite(r[i]) ? r[i] * this.cueGain : 0
-    }
-    if (this.cueRetiring && !this.cueRamp) {
-      this.cueRetiring = false
-      this.cue = undefined
-      this.renderer.configureCue()
+      this.cueA.lastL = cueL?.[l.length - 1] ?? 0
+      this.cueA.lastR = cueR?.[l.length - 1] ?? 0
+      this.cueB.lastL = cueBL?.[l.length - 1] ?? 0
+      this.cueB.lastR = cueBR?.[l.length - 1] ?? 0
     }
   }
 }

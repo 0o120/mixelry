@@ -86,7 +86,43 @@ export function shortcut(cmd: { id: string; shortcut?: string }) {
 }
 export function setBinding(id: string, key: string) {
   bindings[id] = key
-  remember('keymap', bindings)
+  return remember('keymap', bindings)
+}
+
+export function bindingIssue(
+  all: { id: string; title: string; shortcut?: string }[],
+  id: string,
+  key: string,
+) {
+  if (!key) return ''
+  const inUse = all.find((o) => o.id !== id && shortcut(o) === key)
+  if (inUse) return key + ' already runs “' + inUse.title + '”. Clear that assignment first.'
+  if (['Tab', 'Shift+Tab', 'Enter', 'Escape', 'ContextMenu', 'Shift+F10', 'Ctrl+Y', 'Shift++'].includes(key))
+    return 'This key is reserved for navigation or another command.'
+  if (
+    id.startsWith('sequence-') &&
+    [
+      'C',
+      '0',
+      'Space',
+      'Delete',
+      'Backspace',
+      'Shift+~',
+      'Ctrl+.',
+      'Ctrl+G',
+      'Ctrl+E',
+      'Ctrl+L',
+      'Ctrl+T',
+      'Ctrl+W',
+      'Ctrl+R',
+      'Ctrl+N',
+      'Ctrl+Shift+T',
+      'Alt+F4',
+      'F5',
+    ].includes(key)
+  )
+    return 'This key is reserved by the studio or the browser. Choose a different shortcut.'
+  return ''
 }
 
 export function keyFor(id: DefaultAction) {

@@ -32,11 +32,13 @@ export function AnalysisRange({
   setSelection,
   channel,
   setChannel,
+  compareStereo = false,
 }: Selected & {
   selection: boolean
   setSelection: (value: boolean) => void
   channel?: number
   setChannel: (value: number | undefined) => void
+  compareStereo?: boolean
 }) {
   const channels = u.project.assets[c.assetId]?.channels ?? 1
   return (
@@ -53,7 +55,7 @@ export function AnalysisRange({
           value={channel ?? ''}
           onChange={(e) => setChannel(e.target.value === '' ? undefined : +e.target.value)}
         >
-          <option value="">Stronger stereo channel</option>
+          <option value="">{compareStereo ? 'Auto · both channels' : 'Stronger stereo channel'}</option>
           {[nativeChannel(c, 0, channels), nativeChannel(c, 1, channels)].map((i) => (
             <option key={i} value={i}>
               Channel {i + 1}

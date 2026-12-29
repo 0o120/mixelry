@@ -347,6 +347,11 @@ function* transform(
   if (options.quality === 'draft') {
     wasm.p(channels, Math.round(rate * 0.08), Math.round(rate * 0.025), 0)
     wasm.m()
+  } else if (options.quality === 'studio' && options.semitones && !pitch?.length && formant == null) {
+    // A denser analysis improves steady pitch accuracy on exposed notes.
+    // Leave neutral timing, formant and moving-pitch renders on the preset.
+    wasm.p(channels, Math.round(rate * 0.14), Math.round(rate * 0.014), 0)
+    wasm.m()
   } else wasm.n(channels, rate)
   const lead = wasm.k(),
     lag = wasm.l()

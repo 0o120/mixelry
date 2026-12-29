@@ -12,6 +12,14 @@ playwright-report/
 *.mixelry-backup
 *.mxrack
 *.mxpack
+*.mxvm
+*.vst3
+*.clap
+*.wclap
+*.wclap.wasm
+*.wclap.tar.gz
+*.wclapstate
+*.webclap.json
 *.wav
 *.flac
 *.mp3

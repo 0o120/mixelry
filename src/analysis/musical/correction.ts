@@ -6,6 +6,8 @@ import { recording } from '../../media'
 import type { Contour } from '../music'
 import { auditionPlans } from '../sync/audition'
 import { rebase } from './tuning'
+import { motion, storeEdit, timingHits } from './note-edit'
+import { validateVocalEdit, type VocalPlan } from './vocal-state'
 import type { Corrected, Request, Correction, TuningSettings } from './tuning'
 
 function process(data: Request, job: Job) {
@@ -93,7 +95,7 @@ export async function previewCorrection(
       const points = c.points.filter((p) => p.frame > a && p.frame < b)
       const before = c.points.findLast((p) => p.frame <= a) ?? c.points[0]
       const after = c.points.find((p) => p.frame >= b) ?? c.points[c.points.length - 1]
-      return { start: a, end: b, points: [{ ...before, frame: a }, ...points, { ...after, frame: b }] }
+      return { ...c, start: a, end: b, points: [{ ...before, frame: a }, ...points, { ...after, frame: b }] }
     })
   const selection = { start, end }
   const result = await process(
@@ -108,6 +110,52 @@ export async function previewCorrection(
   return { ...plans, additional: { [key]: result.pcm } }
 }
 
+type Draft = { source: AudioClip; plan: VocalPlan }
+type Prepared = Draft & { samples: Corrected; contour: Contour }
+
+/** Prepare the entire selected region once. Its retiming depends on both
+ * sides of each moved boundary, including holds beyond the audition range.
+ * The same immutable output is used for listening and the final WAV. */
+export async function previewEdits(
+  u: Studio,
+  current: AudioClip,
+  contour: Contour,
+  edits: Correction[],
+  draft: Draft,
+  job: Job,
+) {
+  const { source: clip, plan } = draft
+  const timing = motion(contour, plan)
+  const pcm = u.sources[clip.assetId]
+  if (!pcm) throw Error('Relink the original recording before auditioning.')
+  const selection = { start: contour.start, end: contour.stop }
+  const samples =
+    edits.length || timing
+      ? await process(
+          {
+            source: { clip, pcm },
+            selection,
+            corrections: edits,
+            settings: plan.settings,
+            timing,
+            monitor: true,
+            channel: contour.channel,
+          },
+          job,
+        )
+      : undefined
+  job.signal?.throwIfAborted()
+  if (findClip(u.song, current.id)?.clip !== current)
+    throw Error('This clip changed. Track it again before previewing.')
+  const key = 'tuning-' + id()
+  const original = split(u, clip, selection, false)
+  const changed = samples ? rebase(original, key, samples.from) : original
+  const plans = auditionPlans(original, changed, false, 0, original.length / 2, original.length / RATE)
+  if (samples?.monitorDb !== undefined) plans.a.master.gainDb = plans.b.master.gainDb = samples.monitorDb
+  const prepared: Prepared | undefined = samples ? { ...draft, samples, contour } : undefined
+  return { ...plans, additional: samples ? { [key]: samples.pcm } : undefined, prepared }
+}
+
 export async function renderCorrection(
   u: Studio,
   clip: AudioClip,
@@ -115,19 +163,39 @@ export async function renderCorrection(
   corrections: Correction[],
   settings: TuningSettings,
   job: Job,
+  edit?: Draft & { prepared?: Prepared },
 ) {
   if (clip.picture) throw new Error('Detach the linked picture before creating a new audio source.')
-  const pcm = u.sources[clip.assetId]
+  const input = edit?.source ?? clip
+  const pcm = u.sources[input.assetId]
   if (!pcm) throw new Error('Relink the original audio before correcting notes.')
   const range = { start: contour.start, end: contour.stop }
-  const result = await process(
-    { source: { clip, pcm }, selection: range, corrections, settings, channel: contour.channel },
-    part(job, 0, 2),
-  )
+  const prior = edit?.prepared
+  const result =
+    prior && prior.source === input && prior.plan === edit?.plan && prior.contour === contour
+      ? prior.samples
+      : await process(
+          {
+            source: { clip: input, pcm },
+            selection: range,
+            corrections,
+            settings,
+            channel: contour.channel,
+            timing: edit ? motion(contour, edit.plan) : undefined,
+          },
+          part(job, 0, 2),
+        )
   const file = await recording(result.pcm, cleanName(clip.name) + ' tuned.wav', part(job, 1, 2))
   job.signal?.throwIfAborted()
   if (findClip(u.song, clip.id)?.clip !== clip)
     throw new Error('The original clip changed while rendering. Scan again.')
+  const center = rebase(split(u, input, range, false), file.asset.id, result.from)
+  if (edit) {
+    center.vocalEdit = storeEdit(center, input, result.from, contour, edit.plan)
+    validateVocalEdit(center.vocalEdit, { ...u.project.assets, [file.asset.id]: file.asset })
+    if (center.vocalEdit.originalHits)
+      center.hits = timingHits(center.vocalEdit, center.vocalEdit.originalHits)
+  }
   u.edit(
     'Correct selected pitches',
     (song) => {
@@ -141,7 +209,7 @@ export async function renderCorrection(
         throw new Error('The original source changed or is locked. Scan again.')
       const pieces: AudioClip[] = []
       if (range.start > 0) pieces.push(split(u, clip, { start: 0, end: range.start }, true))
-      pieces.push(rebase(split(u, clip, range, false), file.asset.id, result.from))
+      pieces.push(center)
       if (range.end < clip.length) pieces.push(split(u, clip, { start: range.end, end: clip.length }, true))
       current.track.clips.splice(
         current.track.clips.findIndex((c) => c.id === clip.id),

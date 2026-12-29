@@ -22,7 +22,7 @@ async function prepared(p: Page) {
   await button(p, 'Return to start').click()
   return errors
 }
-async function body(
+async function titleDrag(
   p: Page,
   el: Locator,
   keys: ('Shift' | 'Alt' | 'Control')[],
@@ -32,7 +32,7 @@ async function body(
 ) {
   const r = (await el.boundingBox())!
   const x = r.x + r.width * 0.38,
-    y = r.y + r.height * 0.56
+    y = r.y + 9
   const goal = to === undefined ? undefined : (await row(p, to).boundingBox())!
   for (const k of keys) await p.keyboard.down(k)
   await p.mouse.move(x, y)
@@ -47,25 +47,25 @@ test('Alt copies without changing the source, Shift bypasses the grid, Ctrl+Shif
 }) => {
   const errors = await prepared(page)
   const alpha = clip(page, 'Alpha')
-  await body(page, alpha, ['Alt'], 0.45, undefined, true)
+  await titleDrag(page, alpha, ['Alt'], 0.45, undefined, true)
   await expect(alpha).toHaveCount(1)
-  await body(page, alpha, ['Alt'], 0.45)
+  await titleDrag(page, alpha, ['Alt'], 0.45)
   await expect(alpha).toHaveCount(2)
   await expect(page.locator('.clip.selected')).toHaveAccessibleName(/Alpha .*48000 to 144000 frames/)
   await expect(alpha.first()).toHaveAccessibleName(/0 to 96000 frames/)
   await page.keyboard.press('Control+z')
   await expect(alpha).toHaveCount(1)
-  await body(page, alpha, ['Shift'], 0.155)
+  await titleDrag(page, alpha, ['Shift'], 0.155)
   const pos = await alpha.getAttribute('aria-label')
   const start = Number(pos!.match(/(\d+) to/)![1])
   expect(start).toBeGreaterThan(14000)
   expect(start).toBeLessThan(16000)
   await expect(clip(page, 'Beta')).toHaveAccessibleName(/0 to 96000 frames/)
-  await body(page, alpha, ['Control', 'Shift'], 0.4, 1)
+  await titleDrag(page, alpha, ['Control', 'Shift'], 0.4, 1)
   await expect(row(page, 0).locator('.clip')).toHaveCount(0)
   await expect(row(page, 1).locator('.clip')).toHaveCount(2)
   await expect(alpha).toHaveAccessibleName(pos!)
-  await body(page, alpha, ['Alt', 'Shift'], 0.4, 2)
+  await titleDrag(page, alpha, ['Alt', 'Shift'], 0.4, 2)
   await expect(alpha).toHaveCount(2)
   await expect(row(page, 2).locator('.clip.selected')).toHaveAccessibleName(pos!)
   await button(page, 'Undo').click()
@@ -80,7 +80,7 @@ test('Ctrl+Shift+A groups a track, arrows move clips or step the playhead withou
 }) => {
   const errors = await prepared(page)
   const alpha = clip(page, 'Alpha')
-  await body(page, alpha, ['Alt'], 0.47)
+  await titleDrag(page, alpha, ['Alt'], 0.47)
   await expect(page.locator('.clip.selected')).toHaveCount(1)
   await page.keyboard.press('Control+Shift+a')
   await expect(page.locator('.clip.selected')).toHaveCount(2)
@@ -210,13 +210,13 @@ test('a six-pixel clip still supports Ctrl-click and a normal move instead of tr
   const first = (await a.boundingBox())!
   expect(first.width).toBeLessThan(8)
   expect(first.width).toBeGreaterThan(3)
-  await b.click({ modifiers: ['Control'] })
+  await b.locator('.clip-title').click({ modifiers: ['Control'] })
   await expect(page.locator('.clip.selected')).toHaveCount(2)
-  await b.click({ modifiers: ['Control'] })
+  await b.locator('.clip-title').click({ modifiers: ['Control'] })
   await expect(page.locator('.clip.selected')).toHaveCount(1)
   await page.getByLabel('Snap', { exact: true }).selectOption('0')
   const x = first.x + first.width * 0.5,
-    y = first.y + first.height * 0.6
+    y = first.y + 9
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 58, y, { steps: 6 })

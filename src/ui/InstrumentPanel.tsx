@@ -560,6 +560,9 @@ export function InstrumentPanel({ u }: Props) {
           <Star />
           Favorites
         </Btn>
+        <Btn title="Playable instrument patch" onClick={() => u.open('patch')}>
+          Patch
+        </Btn>
         {t && (
           <Btn title="Layer next instrument" active={layer} onClick={() => setLayer(!layer)}>
             <Layers />

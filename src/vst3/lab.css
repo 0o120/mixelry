@@ -1,0 +1,123 @@
+.lab-shell .lab-intro,
+.lab-picker,
+.lab-progress,
+.lab-between,
+.lab-level,
+.lab-selects {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lab-shell .lab-intro {
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: nowrap;
+}
+.lab-intro > svg,
+.lab-ok {
+  color: var(--accent);
+  flex: none;
+}
+.lab-intro p {
+  margin-top: 6px;
+  color: var(--sub);
+}
+.lab-picker > .btn {
+  min-width: min(165px, 100%);
+}
+.lab-picker span,
+.lab-picker small {
+  min-width: 0;
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+.lab-progress,
+.lab-ok {
+  background: #283422;
+  color: var(--accent);
+  padding: 8px 11px;
+  border-radius: 7px;
+}
+.lab-progress progress {
+  flex: 0 1 110px;
+  max-width: 100%;
+}
+.lab-progress span {
+  margin-left: auto;
+  font: 12px var(--mono);
+}
+.lab-clip label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lab-between {
+  justify-content: space-between;
+  gap: 5px;
+}
+.lab-controls h3 span {
+  color: var(--sub);
+  font-weight: 400;
+}
+.lab-controls .lab-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.lab-knob {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--base);
+  border-radius: 7px;
+}
+.lab-knob .btn {
+  font-size: 12px;
+  height: 25px;
+  padding: 0 6px;
+  gap: 3px;
+}
+.lab-level {
+  display: grid;
+  grid-template-columns: minmax(50px, 1fr) 60px 22px;
+  gap: 5px;
+}
+.lab-shell .wc-toolbar small {
+  white-space: normal;
+  max-width: none;
+  overflow: visible;
+}
+.lab-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(103px, 100%), 1fr));
+  gap: 6px;
+}
+.lab-level input[type='number'] {
+  padding: 0 4px;
+  text-align: right;
+  width: 100%;
+  font: 12px var(--mono);
+}
+.lab-level small {
+  white-space: nowrap;
+}
+.lab-selects > label {
+  flex: 1 1 110px;
+}
+@media (max-width: 930px) and (min-width: 801px), (max-width: 540px) {
+  .lab-controls .lab-levels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .lab-shell .wc-grid .lab-clip {
+    display: flex;
+    align-items: stretch;
+  }
+  .lab-shell .wc-grid section {
+    padding: 10px;
+  }
+}

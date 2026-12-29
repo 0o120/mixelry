@@ -1,0 +1,446 @@
+dialog.wide:has(.sp-app) {
+  width: min(1100px, 96vw);
+  max-height: 94dvh;
+}
+.dialog-content:has(> .sp-app) {
+  padding: 14px 18px;
+  display: block;
+}
+.sp-app,
+.sp-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  font-size: 13px;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.sp-footer {
+  gap: 8px;
+}
+.sp-app h3,
+.sp-app p,
+.sp-footer p {
+  margin: 0;
+}
+.sp-app h3 {
+  font-size: 16px;
+  line-height: 1.45;
+}
+.sp-app small,
+.sp-footer small,
+.sp-report {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sub);
+}
+.sp-app input:not([type='checkbox']),
+.sp-app select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  border-radius: 5px;
+}
+.sp-app .num {
+  text-align: right;
+  padding: 0 4px;
+  font-size: 12px;
+}
+.sp-app .btn,
+.sp-footer .btn {
+  gap: 5px;
+  white-space: nowrap;
+}
+.sp-app .btn.icon {
+  padding: 0;
+  width: 32px;
+  min-width: 0;
+}
+.sp-actions,
+.sp-profiles,
+.sp-head,
+.sp-report {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sp-report {
+  max-height: 72px;
+  overflow: auto;
+}
+.sp-report b {
+  color: var(--accent);
+}
+.sp-report .sp-alert,
+.sp-alert,
+.sp-app .sp-alert {
+  color: #ffc58b;
+}
+.sp-profiles {
+  align-items: end;
+}
+.sp-profiles .field {
+  flex: 1 1 165px;
+}
+.sp-actions label {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  white-space: nowrap;
+}
+.sp-columns {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
+  gap: 18px;
+}
+.sp-meters,
+.sp-main,
+.sp-intro,
+.sp-matrix,
+.sp-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+}
+.sp-main,
+.sp-intro {
+  gap: 12px;
+}
+.sp-intro {
+  align-self: center;
+  justify-items: start;
+  line-height: 1.55;
+  padding: 24px 15px;
+  max-width: 560px;
+}
+.sp-intro .field {
+  width: min(300px, 100%);
+}
+.sp-head {
+  justify-content: space-between;
+  align-items: end;
+}
+.sp-head .field {
+  flex: 0 1 200px;
+}
+.sp-room {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(150px, 20dvh, 220px);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: radial-gradient(ellipse at center, #273137, #15191f 75%);
+}
+.sp-room > svg {
+  color: #9da9b6;
+  width: 21px;
+  height: 21px;
+}
+.sp-ring {
+  position: absolute;
+  inset: 11% 10%;
+  border: 1px solid #3d4b51;
+  border-radius: 50%;
+}
+.sp-ring:after {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  border: 1px dashed #48555e;
+  border-radius: 50%;
+}
+.sp-room button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 41px;
+  height: 27px;
+  padding: 0;
+  background: #2a323b;
+  border: 1px solid #4f5b6b;
+  border-radius: 6px;
+  color: #e2e7ef;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sp-room .sp-height {
+  color: #aee6dc;
+  border-color: #4d726f;
+}
+.sp-room button:hover,
+.sp-meter:hover {
+  background: #384550;
+}
+.sp-room button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #111612;
+}
+.sp-reading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 50px minmax(0, 1fr) 42px 42px 42px;
+  gap: 3px;
+  text-align: right;
+  font:
+    11px/1.35 'IBM Plex Mono',
+    monospace;
+  color: #d5dbe4;
+  padding: 1px 4px;
+  min-height: 20px;
+}
+.sp-reading b {
+  text-align: left;
+  font-weight: 500;
+}
+.sp-scale {
+  color: var(--sub);
+}
+.sp-over {
+  color: #ffb295;
+}
+.sp-meter-list hr {
+  border: 0;
+  border-top: 1px solid var(--edge);
+  margin: 5px 0;
+}
+.sp-meter {
+  display: block;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  padding: 0;
+  width: 100%;
+}
+.sp-meter[aria-pressed='true'] {
+  background: #394138;
+}
+.sp-meter[aria-pressed='true'] b {
+  color: var(--accent);
+}
+.sp-channel {
+  position: relative;
+  display: block;
+  height: 7px;
+  border-radius: 2px;
+  background: #11161a;
+  overflow: hidden;
+}
+.sp-channel span,
+.sp-channel i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: #568475;
+}
+.sp-channel i {
+  background: #a8e1b9;
+}
+.sp-over .sp-channel span {
+  background: #ee925e;
+}
+.sp-route-list {
+  position: relative;
+  max-height: clamp(170px, 32dvh, 350px);
+  overflow: auto;
+  padding-right: 2px;
+}
+.sp-route {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(95px, 1.3fr) minmax(86px, 1fr) 100px 60px 65px repeat(3, 32px);
+  gap: 5px;
+  min-width: 540px;
+  padding: 3px 4px;
+  border-radius: 5px;
+}
+.sp-route .sp-raw {
+  color: #aee6dc;
+}
+.sp-selected {
+  background: #354039;
+}
+.sp-no-pan {
+  text-align: center;
+  color: var(--sub);
+}
+.sp-legend {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--sub);
+  font-size: 12px;
+  background: #202329;
+}
+.sp-print {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 80px;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+.sp-switch,
+.sp-objects,
+.sp-object-tools,
+.sp-object-inputs,
+.sp-path,
+.sp-edit-path,
+.sp-point-fields {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sp-switch {
+  grid-template-columns: auto auto;
+  gap: 3px;
+}
+.sp-object-tools {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px auto;
+}
+.sp-object-tools > :only-child {
+  grid-column: 1/-1;
+  justify-self: start;
+}
+.sp-object-inputs {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 64px 32px 32px minmax(215px, 1fr);
+}
+.sp-path {
+  grid-template-columns: 185px minmax(0, 1fr);
+  gap: 12px;
+  background: #191e24;
+  padding: 5px 10px;
+  border-radius: 7px;
+}
+.sp-point-fields {
+  grid-template-columns: 1.2fr 1fr 0.86fr 32px;
+  align-items: end;
+}
+.sp-point-fields.sp-3d {
+  grid-template-columns: 1.2fr 1fr 0.86fr 0.86fr 32px;
+}
+@media (max-width: 1060px) {
+  .sp-point-fields.sp-3d {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 32px;
+  }
+  .sp-point-fields.sp-3d button {
+    grid-area: 1 / 3 / span 2 / auto;
+    align-self: center;
+  }
+}
+.sp-edit-path .sp-actions .field {
+  width: 100px;
+}
+.sp-edit-path .sp-actions {
+  align-items: end;
+}
+.sp-dial {
+  width: 100%;
+  max-width: 185px;
+  justify-self: center;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  border-radius: 50%;
+}
+.sp-dial:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.sp-dial text {
+  font:
+    13px 'IBM Plex Mono',
+    monospace;
+  fill: #e5eaf0;
+}
+.sp-point-rail {
+  position: relative;
+  margin: 0 7px;
+  padding-top: 5px;
+}
+.sp-point-rail input {
+  width: 100%;
+  margin: 0;
+}
+.sp-point-rail i {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  width: 2px;
+  height: 10px;
+  background: #a6b5c3;
+}
+.sp-point-rail i.active {
+  background: var(--accent);
+  width: 4px;
+}
+.sp-footer .flex {
+  flex: 1 1 2px;
+}
+.sp-empty {
+  border: 1px dashed #545f6b;
+  padding: 24px 16px;
+  border-radius: 6px;
+  color: #c5cfdb;
+}
+.sp-notes {
+  gap: 2px;
+}
+@media (max-width: 900px) {
+  .sp-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sp-meters {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr);
+  }
+  .sp-intro {
+    padding: 8px 0;
+  }
+  .dialog-content:has(> .sp-app) {
+    padding: 10px;
+  }
+}
+@media (max-width: 560px) {
+  .sp-meters,
+  .sp-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sp-meter-list {
+    max-height: 150px;
+    overflow: auto;
+  }
+  .sp-print {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dialog-footer:has(.sp-footer) {
+    padding: 8px;
+  }
+  .sp-head .field {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 1000px) {
+  .sp-object-inputs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 64px 32px 32px;
+  }
+  .sp-object-inputs .sp-reading {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 660px) {
+  .sp-path {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sp-object-tools {
+    grid-template-columns: 1fr 1fr 32px;
+  }
+  .sp-object-tools .btn:last-child {
+    grid-column: 1/-1;
+  }
+}

@@ -8,12 +8,28 @@ import {
   type LiveSet,
   type Clip,
   type Track,
+  type FollowAction,
 } from './model'
 import { MeterMap, TempoMap } from './engine/time'
 import { clamp, findTrack, id, moveClip, musicalTick, sliceClip } from './domain'
 import { cutHole } from './takes'
+import { visibleTrack } from './folders'
 
-export type Cue = { frame: number; trackId: string; cell?: Cell; release?: boolean }
+export type Cue = {
+  frame: number
+  trackId: string
+  cell?: Cell
+  release?: boolean
+  seed?: number
+  tick?: number
+  gateId?: string
+}
+export function launchable(s: Song, key: string) {
+  const t = findTrack(s, key)
+  return (
+    !!t && !t.locked && !t.frozen && visibleTrack(s, t) && (t.kind === 'audio' || t.kind === 'instrument')
+  )
+}
 export type Sync = 'free' | 'beat' | 'bar' | 'two'
 export function boundary(s: Song, frame: number, mode: Sync, lead = 0) {
   const map = new TempoMap(s.tempo),
@@ -57,17 +73,54 @@ export function setCell(scene: Scene, slot: Cell) {
 }
 export function groupedLaunch(song: Song, scene: Scene, frame: number) {
   return scene.cells
-    .filter((cell) => {
-      const t = findTrack(song, cell.trackId)
-      return t && !t.locked
-    })
+    .filter((cell) => launchable(song, cell.trackId))
     .map((cell) => ({ frame, trackId: cell.trackId, cell }))
 }
-function nextCell(song: Song, cell: Cell) {
+export type FollowDecision = {
+  frame: number
+  target?: Cell
+  scene?: string
+  set?: string
+  origin?: string
+  branch?: 'a' | 'b'
+  reason?: 'stop' | 'missing' | 'empty' | 'blocked'
+}
+/** All tracks launched together share a seed and each boundary uses
+ * one reproducible draw. Replanning a future window cannot reroll it. */
+function draw(seed: number, frame: number) {
+  let k = (seed ^ Math.imul(frame >>> 0, 0x9e3779b1) ^ Math.floor(frame / 4294967296)) >>> 0
+  k = Math.imul(k ^ (k >>> 16), 0x21f0aaad)
+  k = Math.imul(k ^ (k >>> 15), 0x735a2d97)
+  return (((k ^ (k >>> 15)) >>> 0) / 4294967296) * 100
+}
+export function followDecision(song: Song, cell: Cell, frame: number, seed = 0): FollowDecision | undefined {
+  const rule = cell.followRule
+  let action: FollowAction
+  const result: FollowDecision = { frame }
+  if (rule) {
+    const second = rule.b && draw(seed, frame) >= rule.weight
+    action = second ? rule.b! : rule.a
+    if (rule.b) result.branch = second ? 'b' : 'a'
+  } else if (cell.follow) action = { kind: cell.follow }
+  else return
+  if (!launchable(song, cell.trackId)) return { ...result, reason: 'blocked' }
   for (const set of song.liveSets ?? []) {
-    const i = set.scenes.findIndex((scene) => scene.cells.some((c) => c.id === cell.id))
-    if (i >= 0) return set.scenes[(i + 1) % set.scenes.length]?.cells.find((c) => c.trackId === cell.trackId)
+    const i = set.scenes.findIndex((sc) => sc.cells.some((v) => v.id === cell.id))
+    if (i < 0) continue
+    result.set = set.id
+    result.origin = set.scenes[i].id
+    if (action.kind === 'stop') return { ...result, reason: 'stop' }
+    if (action.kind === 'next' && set.scenes.length < 2) return { ...result, reason: 'missing' }
+    const target =
+      action.kind === 'scene'
+        ? set.scenes.find((sc) => sc.id === action.sceneId)
+        : set.scenes[(i + 1) % set.scenes.length]
+    if (!target) return { ...result, reason: 'missing' }
+    const next = target.cells.find((c) => c.trackId === cell.trackId)
+    if (!next) return { ...result, scene: target.id, reason: 'empty' }
+    return { ...result, target: next, scene: target.id }
   }
+  return { ...result, reason: 'missing' }
 }
 export function adjustCellLevels(cell: Cell): Clip[] {
   if (!cell.gainDb) return cell.clips
@@ -87,7 +140,15 @@ export function adjustCellLevels(cell: Cell): Clip[] {
   }))
 }
 
-export type LiveInterval = { cellId: string; start: number; end: number; pass: number }
+export type LiveInterval = {
+  cellId: string
+  start: number
+  end: number
+  pass: number
+  next?: FollowDecision
+  first?: number
+  tick?: number
+}
 export function liveAt(windows: LiveInterval[] | undefined, frame: number) {
   if (!windows?.length) return
   let lo = 0,
@@ -115,8 +176,9 @@ export function occurrences(
   const result: Clip[] = []
   let cell = cue.cell
   let at = cue.frame,
-    tick = musicalTick(map, at),
-    iteration = 0
+    tick = cue.tick ?? musicalTick(map, at),
+    iteration = 0,
+    links = 0
   if (!cell || at >= range.end) return result
   while (cell && at < range.end) {
     // A lane is absolute in dB. Offset its knots with the cell level too,
@@ -125,8 +187,11 @@ export function occurrences(
     const main: Clip = layers[0]
     const ticks = main.lengthTicks
     if (!ticks && main.length < 1) throw Error('Empty live cell.')
-    const looping = cell.loop && cell.mode !== 'once'
-    const limit = looping ? (cell.follow ? cell.cycles : Infinity) : 1
+    const looping: boolean = cell.loop && cell.mode !== 'once'
+    const following: boolean = !!(cell.follow || cell.followRule)
+    const limit: number = looping ? (following ? cell.cycles : Infinity) : 1
+    if (following && (!Number.isSafeInteger(limit) || limit < 1 || limit > 128))
+      throw Error('Use one to 128 cycles before a follow action.')
     let index = 0
     if (at < range.start) {
       const elapsed = ticks ? (map.frameToTick(range.start) - tick) / ticks : (range.start - at) / main.length
@@ -136,13 +201,24 @@ export function occurrences(
       baseFrame = at
     const advance = (n: number) =>
       ticks ? map.tickToFrame(baseTick + ticks * n) : baseFrame + main.length * n
+    const decision: FollowDecision | undefined = following
+      ? followDecision(s, cell, advance(limit), cue.seed)
+      : undefined
     at = advance(index)
     for (; index < limit && at < range.end; index++) {
       if (++iteration > 8192) throw Error('Too many short cell repeats. Use a shorter launch capture.')
       const next = advance(index + 1)
       if (next <= at) throw Error('Invalid live clip duration.')
       if (intervals && next > range.start)
-        intervals.push({ cellId: cell.id, start: at, end: next, pass: index + 1 })
+        intervals.push({
+          cellId: cell.id,
+          start: at,
+          end: next,
+          pass: index + 1,
+          first: baseFrame,
+          tick: baseTick,
+          ...(decision ? { next: decision } : {}),
+        })
       for (let k = 0; k < layers.length; k++) {
         const original = layers[k]
         const layer = {
@@ -160,10 +236,11 @@ export function occurrences(
       }
       at = next
     }
-    if (cell.follow !== 'next' || at >= range.end) break
-    cell = nextCell(s, cell)
+    if (!decision?.target || at >= range.end) break
+    if (at <= baseFrame) throw Error('A follow action must advance the playback clock.')
+    cell = decision.target
     tick = ticks ? baseTick + index * ticks : musicalTick(map, at)
-    if (++iteration > 8192) throw Error('Too many chained follow actions.')
+    if (++links > 16384) throw Error('Too many chained follow actions.')
   }
   return result
 }
@@ -173,7 +250,7 @@ export function renderOverrides(s: Song, active: Map<string, Cue>, at: number, a
   const intervals = new Map<string, LiveInterval[]>()
   const tracks = s.tracks.map((t) => {
     const cue = active.get(t.id)
-    if (!cue) return t
+    if (!cue || !launchable(s, t.id)) return t
     const windows: LiveInterval[] = []
     const clips = occurrences(s, cue, { start: from, end: until }, assets, false, windows)
     intervals.set(t.id, windows)
@@ -194,7 +271,7 @@ export function captureLaunches(s: Song, history: Cue[], end: number, assets: Pr
   const added: string[] = []
   for (const [key, cues] of byTrack) {
     const t = findTrack(s, key)
-    if (!t || t.locked)
+    if (!t || !launchable(s, key))
       throw Error('Keep the launched tracks available and unlocked to write this performance.')
     for (let i = 0; i < cues.length; i++) {
       const cue = cues[i]

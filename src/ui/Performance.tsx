@@ -1,5 +1,6 @@
 import { CellGain } from './CellGain'
-import { visibleTrack } from '../folders'
+import { visibleTrack, visibleClip } from '../folders'
+import { FollowEditor, PendingCapture, PendingFollow, RemoveScene } from './Follow'
 import { useTouchKeys } from './keys'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Circle, Copy, Mic, Piano, Play, Plus, Square, Trash2, X } from 'lucide-react'
@@ -164,7 +165,7 @@ export function Performance({ u }: Props) {
   const destination: Destination | undefined =
     recording ??
     (scene && set && t ? { trackId: t.id, sceneId: scene.id, setId: set.id, overdub } : undefined)
-  const selectedClip = u.clip
+  const selectedClip = u.sourceClip
   const compatible = selectedClip?.kind === (t?.kind === 'instrument' ? 'midi' : 'audio')
   const midiTrack = recording ? findTrack(u.song, recording.trackId) : t
   const touch = useTouchKeys(u, midiTrack?.id)
@@ -199,6 +200,9 @@ export function Performance({ u }: Props) {
             ))}
           </select>
         )}
+        <Btn title="Show setlist" onClick={() => u.open('show')}>
+          Show setlist
+        </Btn>
         <Btn title="New set" onClick={l.addSet}>
           <Plus />
           Set
@@ -233,9 +237,14 @@ export function Performance({ u }: Props) {
             <option value="two">2 bars</option>
           </select>
         </label>
-        <Btn title="Capture launches" className="arm" active={l.capturing} onClick={() => l.togglePrint()}>
+        <Btn
+          title={l.pendingPrint ? 'Retry capture' : 'Capture launches'}
+          className="arm"
+          active={l.capturing}
+          onClick={() => l.togglePrint()}
+        >
           <Circle />
-          {l.capturing ? 'Finish capture' : 'Capture launches'}
+          {l.pendingPrint ? 'Retry capture' : l.capturing ? 'Finish capture' : 'Capture launches'}
         </Btn>
         <Btn title="Return to arrangement" disabled={!l.open} onClick={() => void l.returnAll()}>
           <ArrowLeft />
@@ -255,6 +264,8 @@ export function Performance({ u }: Props) {
           <Piano />
         </Btn>
       </div>
+      <PendingFollow u={u} />
+      {l.pendingPrint && <PendingCapture u={u} />}
       {!set ? (
         <div className="padded">
           <h2>Play a scene</h2>
@@ -391,7 +402,7 @@ export function Performance({ u }: Props) {
                     }}
                   >
                     <option value="">Choose track clip…</option>
-                    {t.clips.map((c) => (
+                    {t.clips.filter(visibleClip).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} · {clock(c.start)}
                       </option>
@@ -456,38 +467,7 @@ export function Performance({ u }: Props) {
                       />{' '}
                       dB
                     </label>
-                    <div className="flex">
-                      <select
-                        aria-label="Follow action"
-                        value={slot.follow ?? ''}
-                        onChange={(e) =>
-                          cellOption('Follow action', (c) => {
-                            if (!e.target.value) delete c.follow
-                            else c.follow = e.target.value as Cell['follow']
-                          })
-                        }
-                      >
-                        <option value="">No follow</option>
-                        <option value="next">Next scene</option>
-                        <option value="stop">Stop</option>
-                      </select>
-                      {slot.follow && slot.loop && (
-                        <label>
-                          After{' '}
-                          <Num
-                            label="Cell cycles"
-                            value={slot.cycles}
-                            min={1}
-                            max={128}
-                            onSet={(n) =>
-                              cellOption('Follow cycles', (c) => {
-                                c.cycles = n
-                              })
-                            }
-                          />
-                        </label>
-                      )}
-                    </div>
+                    <FollowEditor u={u} set={set} scene={scene} cell={slot} />
                     <div className="flex">
                       <label>
                         Note <Num label="Mapping pitch" value={note} min={0} max={127} onSet={setNote} />
@@ -584,6 +564,7 @@ export function Performance({ u }: Props) {
                     )}
                   </>
                 )}
+                <RemoveScene key={scene.id} u={u} set={set} scene={scene} />
               </>
             ) : (
               <p>

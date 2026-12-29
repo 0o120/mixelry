@@ -73,7 +73,7 @@ async function fullCopy(page: Page) {
   return (await unpack(new Blob([new Uint8Array(readFileSync(await (await event).path()))]))).project
 }
 
-test('box selection and Ctrl+A leave hidden alternate takes alone while ordinary muted clips remain editable', async ({
+test('row selection and Ctrl+A leave hidden alternate takes alone while ordinary muted clips remain editable', async ({
   page,
 }) => {
   const { errors, clips, other } = await setup(page)
@@ -83,7 +83,8 @@ test('box selection and Ctrl+A leave hidden alternate takes alone while ordinary
   await page.mouse.down()
   await page.mouse.move(b.x + b.width + 20, b.y + b.height * 0.7, { steps: 5 })
   await page.mouse.up()
-  await expect(page.locator('.statusbar .hint')).toContainText('2 selected')
+  await expect(page.locator('.statusbar .hint')).toContainText('2 selected tracks')
+  await expect(page.locator('.lane-selection')).toHaveCount(2)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+a')
   await expect(page.locator('.statusbar .hint')).toContainText('2 selected')
@@ -112,7 +113,7 @@ test('a split with no selection preserves both numbered takes, their ratings and
   page,
 }) => {
   const { errors, clips, active, other } = await setup(page, true)
-  await clips.first().click()
+  await clips.first().locator('.clip-title').click()
   await page.keyboard.press('x')
   await expect(page.locator('.toast')).toContainText('Overlap two clips')
   await page.keyboard.press('Escape')

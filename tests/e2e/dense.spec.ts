@@ -71,7 +71,7 @@ test('short spaced cuts stay individually selectable, snap to the grid and stret
   const area = (await dense.boundingBox())!
   // 92 px/sec in a fresh session. The 21st clip occupies pixels 184 to 187.68.
   const x = area.x + 186,
-    y = area.y + area.height * 0.5
+    y = area.y + 7
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 24, y, { steps: 4 })

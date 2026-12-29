@@ -89,7 +89,7 @@ test('opening Analysis stays local, cancel and closing the dialog abort the requ
   expect(errors).toEqual([])
 })
 
-test('the production network policy restricts the Hub to this pair and keeps executable code local', async ({
+test('the production network policy restricts the Hub to six pinned files and keeps executable code local', async ({
   page,
 }) => {
   const errors = watch(page)
@@ -108,6 +108,13 @@ test('the production network policy restricts the Hub to this pair and keeps exe
     MODEL_URLS.vocals,
     MODEL_URLS.accompaniment,
     'https://us.aws.cdn.hf.co/xet-bridge-us/682ec21a5fa8c5df85c2238b/',
+    ...['vocals', 'drums', 'bass', 'other'].map(
+      (role) =>
+        'https://huggingface.co/Best-Practice/spleeter-4stems-onnx/resolve/486643021f18a4d057d282fff1d11b89a30e9887/' +
+        role +
+        '.onnx',
+    ),
+    'https://us.aws.cdn.hf.co/xet-bridge-us/6a59a17ec576ea285245c409/',
   ])
   expect(sources('script-src')).toEqual(["'self'", "'wasm-unsafe-eval'", 'blob:'])
   expect(sources('worker-src')).toEqual(["'self'", 'blob:'])

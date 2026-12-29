@@ -1,5 +1,7 @@
 # Working in mixelry
 
+[Professional workflows](WORKFLOWS.md) covers track exchange, recording and MIDI tools, alternate arrangements, snapshots and releases.
+
 ## Get a first sound
 
 Open the studio over HTTPS or from the local server. A new session starts at 48 kHz, 120 BPM and 4/4. Click the name at the top to rename it. On an empty timeline, choose **New** for templates, **Open** for recent projects and portable files, or **Recovery** for unfinished takes and saves. The last browser project normally reopens automatically.
@@ -16,11 +18,26 @@ To hear dry audio under the pointer, Alt-drag the ruler or turn on **Scrub audio
 
 ## Stretch one clip or a selection
 
-1. Hold **Ctrl** and drag either clip edge to change its length while keeping pitch. Move out to lengthen or in to shorten. The other edge stays put. For a left edge at the beginning of the project, move the clip later first if you need more room.
-2. To stretch several clips, Ctrl-click each one across the tracks. Hold **Ctrl+Shift** and drag an edge. Each selected clip scales by the same percentage around its own opposite edge. Audio and MIDI clips can be in one selection. MIDI notes and controllers move with the new duration.
+1. Hold **Ctrl** and drag either clip edge to change its length. Pitch stays fixed by default. Move out to lengthen or in to shorten. The other edge stays put. For a left edge at the beginning of the project, move the clip later first if you need more room.
+2. To stretch several clips, Ctrl-click their title bars across the tracks. Hold **Ctrl+Shift** and drag an edge. Each selected clip scales by the same percentage around its own opposite edge. Audio and MIDI clips can be in one selection. MIDI notes and controllers move with the new duration.
 3. Read the percentage, new duration of the grabbed clip and number of clips at the pointer. Disable **Snap** for free movement. Release to hear a pitch-preserving preview. High-quality audio finishes in the background. You can zoom, play, pause, trim, move, nudge, split or Alt-copy while it runs. The audio preview uses a low-latency calculation. The final render can sound different on transients, extreme timing changes or phase-linked tracks. **Esc** cancels the current drag or the most recent pending edit. **Ctrl+Z** undoes one gesture across all affected tracks. Let “Finishing stretch” return to “Saved in this browser” before closing. Save and export wait for completed audio.
-4. Press **Shift+E** or select **Stretch selected clips** from the clip menu for precise values. Choose percent, seconds or frames, select the edge to keep fixed and apply. In a selection the new duration is for the clip named at the top. Aligned native sources with the same mapping share one calculation up to eight channels. Clips with different timing or rates and larger groups process separately.
-5. Split a clip, stretch it, then drag either edge normally to expose or hide audio at the stretched rate. Dragging to the left stops at the start of the project or the original source. A trim within a completed render reuses the same audio. Extending beyond it reads the hidden part from the original recording. The unmodified portion of a normal stretch is preserved sample for sample. If you independently change varispeed or add another warp after stretching, extending past the rendered boundary can require a new render. Returning an intact clip to its original length reuses the source exactly. Unlock locked tracks and detach a linked picture first. Current-only portable projects retain the original source.
+4. Press **Shift+E** or select **Stretch selected clips** from the clip menu for precise values. Choose percent, seconds or frames, select the edge to keep fixed and apply. A single audio clip shows its cumulative stretch. A group uses a percentage of each clip’s current length. In a group the displayed duration is for the clip named at the top. Aligned native sources with the same timing and pitch settings can share one calculation up to eight channels.
+5. Split a clip, stretch it, then drag either edge normally to expose or hide audio at the stretched rate. A trim within a completed render reuses the same audio. An extension reads the hidden part from the original recording. A normal extension keeps overlapping samples intact. Pitch shifts, varispeed or a new warp can require a fresh render. Unlock locked tracks and detach a linked picture first.
+
+### Time and pitch in the Clip Editor
+
+Click an audio clip and open **Editor → Clip**. The time and pitch controls affect that clip. Enter a value and press **Enter** or click outside the field. **Esc** cancels typing.
+
+| Control | How to read it |
+| --- | --- |
+| **Time stretch** | The duration relative to the original source slice at normal varispeed. **150%** makes two seconds last three. Enter **100%** to remove just the stretch. |
+| **Effective speed** | The overall playback rate. A 150% stretch at 1× varispeed gives **0.667×**. This readout divides Varispeed by the stretch ratio. Warp markers can vary local speed. |
+| **Preserve pitch** | On by default. Turn it off to let pitch follow timing, including Ctrl-edge drags. Switching modes also changes how the current stretch sounds. |
+| **Pitch shift** | Independent transposition in semitones (st). **+12** raises pitch one octave. **Curve** opens existing pitch points in Warp & pitch. |
+| **Varispeed** | Changes speed and pitch together. **1×** means no extra playback-rate adjustment. A clip can still be stretched at 1×. **Total pitch** includes this rate change and the independent shift. |
+| **Reset to original** | Restores the retained source for the current slice, its duration and pitch, sets Varispeed to 1× and turns Preserve pitch on. The left edge stays fixed. Existing splits, trims, gain and placement remain. Undo restores the previous settings. |
+
+The time and pitch settings travel with the project, including current-only portable saves. Applying a new pitch render to a linked copy detaches that copy. Reset uses the recording retained for this edit. A mixdown or a file with older pitch processing already printed into it has no earlier settings to recover. Use a saved version for those edits.
 
 ## Repeat a clip
 
@@ -30,26 +47,42 @@ The hidden part of a split recording or MIDI part comes first. Trimmed notes and
 
 ## Edit a take
 
-1. Click a clip to select it. Ctrl-click any others to add or remove them. Shift-click also works. With a clip focused, Tab or Shift+Tab selects a neighbor in time order. Esc clears the selection. Drag a box from empty track space to select several clips, or press **Ctrl+Shift+A** to select the current track’s clips.
-2. Click the ruler to position playback. Drag along the ruler for a range. Shift-click to move the nearest edge. Ctrl-drag near either range edge for a fine adjustment that leaves the opposite edge fixed. Press **L** to loop the selection, or choose an exact loop in the position dialog.
-3. Scroll over clips, empty lanes or the ruler to zoom around the pointer. Shift-wheel pans horizontally. Scroll over track headers to move through tracks vertically. Ctrl-wheel also zooms. Use **F** to fit, **Shift F** to see individual samples, and arrow keys to nudge. The grid choice **Off** allows single-frame positioning.
-4. Drag the body to move a clip. Drag either edge to trim. Selected clips trim by a common time amount within available source handles. Hold Shift to bypass the grid. Hold Alt while dragging the body to copy. Ctrl+Shift moves the clip to another track at the same time. Alt+Shift makes a copy there. Ctrl+Alt slips the source under fixed edges. Ctrl+Alt+Shift slides the clip, and Alt+Shift on a shared edge rolls the cut. **S** splits at the playhead. Escape cancels the gesture.
+1. Click the waveform, notes, an empty lane or the ruler to place the playhead. With **Editor** open, clicking a waveform also shows that clip’s audio and controls. Click another clip to switch sources. If the lower panel is collapsed, double-click the clip to open its editor. Press **Space** to play or pause. After a waveform click, **S** splits that clip at the playhead.
+2. Drag across the waveform or empty space to select time on just the rows you cross. Drag the ruler for the same time on all visible tracks. To change the nearer boundary, Shift-click the ruler. Ctrl-drag near a ruler boundary for fine adjustment. Press **L** to loop the selection or **Esc** to clear it.
+3. Click the **title bar** to select a whole clip. Ctrl-click or Shift-click other titles to add or remove clips. With a clip focused, Tab or Shift+Tab selects a neighbor in time order. Press **Ctrl+Shift+A** to select the current track’s clips.
+4. Drag the title to move a clip. Drag either edge to trim. Selected clips trim by a common time amount within available source handles. Hold Shift to bypass the grid. Alt-drag the title to copy. Ctrl+Shift moves the clip to another track at the same time. Alt+Shift makes a copy there. Ctrl+Alt slips the source under fixed edges. Ctrl+Alt+Shift slides the clip, and Alt+Shift on a shared edge rolls the cut. Escape cancels the gesture.
 5. Overlap two clips on one track and press **X** to make an equal-power crossfade. The crossfade handle moves the overlap where both sources have room. Double-click a clip for numeric editing. Fade lengths are in 48 kHz timeline frames. Source offsets are native sample positions.
 6. The clip editor includes reverse, zero-crossing search, gain, normalization, channel selection, speed, repeat and bounce tools. **Absolute** audio keeps its timing when tempo changes. Beat locking adjusts playback rate. For independent time and pitch use **Warp & pitch**, set anchors, and render a new source. Undo recovers the previous clip.
+
+### Edit a time selection
+
+To move several clips together, drag a selection across them, then drag the **title bar** of any highlighted clip. Even a partial overlap includes the whole clip. The clips move by the same amount and keep their relative timing. The grabbed clip controls snapping. Hold **Alt** while dragging to copy the group, or press **Esc** during the drag to cancel. A single click on a title selects just that clip. Use **Ctrl-click** on titles to pick clips on nonadjacent tracks.
+
+The highlighted area takes priority over whole clips. **Delete** splits clips at the boundaries and leaves a gap. Later clips, track automation and markers keep their timing. **Ctrl+X** does the same and copies the removed material. **Ctrl+C** copies without removing it. Locked, frozen and hidden tracks, folded folders and hidden takes are protected. **Ctrl+Z** undoes the edit across all affected tracks.
+
+After a cut the playhead is at the start of the gap. Press **Ctrl+V** there to put the audio or notes back. Click elsewhere on the ruler to paste on the original tracks at that time, or click a lane to choose a new top destination. The copied tracks keep their spacing and any silence before the first clip. To replace just part of a recording, drag a new destination range and paste. Only the receiving tracks change and pasted clips stop at the right boundary. Audio needs audio tracks and MIDI needs instrument tracks.
+
+### Position and zoom
+
+Scroll over clips, empty lanes or the ruler to zoom around the **playhead**. The wheel, zoom buttons and zoom slider keep the playhead in place on screen while the timeline scales around it. During playback each zoom follows the current playback position. If you pan the playhead out of view, zooming brings it back near the center, where the start of the song permits.
+
+Shift-wheel pans horizontally. Scroll over track headers to move through tracks vertically or over a fader to adjust its level. Ctrl-wheel also zooms around the playhead. Use **F** to fit, **Shift F** to see individual samples, and arrow keys to nudge.
+
+The playhead and selection edges catch nearby grid lines. Between widely spaced lines they stay close to the pointer. At sample zoom they follow the displayed sample divisions. Hold **Ctrl** while clicking for free placement or set snapping to **Off**.
 
 **Grid** follows zoom, from groups of bars down to individual samples. Press **G** to use the visible grid and align exactly to its lines. The magnet toggles snapping. Choose a fixed musical division or time interval to keep that spacing as you zoom. The separate relative-position button preserves a clip’s offset from the grid. Shift-drag bypasses the grid when moving or trimming. For free stretching choose **Off**, or press Alt after starting a Ctrl edge drag.
 
 The strip below the tracks shows the active Grid spacing next to the zoom scale. At high zoom, **fr** means a 48 kHz project sample frame. When the clip starts outside the view, an arrow at the edge of the ruler shows the position you are moving. Escape cancels that move.
 
-Rows with many tiny cuts use one waveform overview. Click a cut to select it, drag to move, or Ctrl-drag an edge to stretch. Use the arrow keys to move between cuts and Shift with the arrows to extend a selection. Press Enter or double-click to zoom to that cut and reach the full trim and fade controls. Shift+F10 opens the clip menu.
+Rows with many tiny cuts use one waveform overview. Click the top strip to select a cut and drag it to move. Click below the strip to seek, drag below it to select time or Ctrl-drag an edge to stretch. Use the arrow keys to move between cuts and Shift with the arrows to extend a selection. Press Enter or double-click to zoom to that cut and reach the full trim and fade controls. Shift+F10 opens the clip menu.
 
 **Events** snaps to edit edges and markers. In the audio editor, **Transient snap** detects attacks in the selection or up to two minutes from the visible left edge. Choose **Hits** to snap to those attacks and MIDI note starts.
 
 **Editor → Source** shows the file metadata. For multichannel audio, assign a mono channel or any two channels as a stereo pair. **Extract mono tracks** creates a muted track per channel without copying the audio. Cues inside a clip can be imported as project markers. Select multiple Broadcast Wave clips from the same recording day to place them by time reference. Leave the relative option checked to align the earliest timestamp to your playhead.
 
-Use the corners of an audio clip to drag its fade lengths. The inline gain editor overlays the envelope on the waveform. Hold Shift to fine-tune a fader and Escape to cancel the gesture. To roll an adjoining cut or slide the center clip between two neighbors, use **Slide clip**, **Roll left cut** or **Roll right cut** in the clip editor and enter a signed frame change. On the timeline, Ctrl+Alt+Shift on the body slides a clip. Alt+Shift on an edge rolls a shared cut. An edit that would exceed a neighbor's source handles stops at the available material.
+Use the corners of an audio clip to drag its fade lengths. The inline gain editor overlays the envelope on the waveform. Hold Shift to fine-tune a fader and Escape to cancel the gesture. To roll an adjoining cut or slide the center clip between two neighbors, use **Slide clip**, **Roll left cut** or **Roll right cut** in the clip editor and enter a signed frame change. On the timeline, Ctrl+Alt+Shift and a title drag slide a clip. Alt+Shift on an edge rolls a shared cut. An edit that would exceed a neighbor's source handles stops at the available material.
 
-When thousands of clips fit on screen, a track can switch to a single drawing surface. Click or use the arrow keys to select a clip. Double-click for a closer view. The automation editor also limits the number of visible handles when points overlap. Use the point selector and keyboard to reach individual points. All clips and points still participate in playback and export.
+When thousands of clips fit on screen, a track can switch to a single drawing surface. Click the top strip or use the arrow keys to select a clip. Double-click for a closer view. The automation editor also limits the number of visible handles when points overlap. Use the point selector and keyboard to reach individual points. All clips and points still participate in playback and export.
 
 ### Tracking and comping
 
@@ -84,6 +117,26 @@ Drag a track number to move the channel. The guide shows the new order and folde
 Use / between folder names, such as Band/Drums, to create nested folders. Folding a parent keeps the state of its subfolders. **Edit group** selects aligned clips with the same start and length on related tracks. One drag or nudge edits the matching clips together. **Fader group** is separate and affects levels.
 
 In **Arrange section**, set a range in frames. Use Scope to pick a folder, edit group or individual tracks. Save a name to return to those tracks and times later. A region nested inside a larger compatible range appears indented. Moving a section leaves the other tracks alone, except for explicitly selected global tempo, key, meter or picture edits. Check the destination and included data before applying. Undo reverses the change as one edit.
+
+## Tune and layer vocals
+
+Select one clear vocal clip. Open **Tools → Vocal studio** or type **Vocal studio** into Ctrl+K. Choose **Natural** first. Use **Detect key** on a backing clip and choose a suggestion, set the root and scale directly, or use **Follow project chords**. Lit notes are allowed. **A · Bypass**, **B · Tuned** and **Difference** share a timeline. Space pauses and resumes a comparison. **Add Vocal tune** or **Update Vocal tune** saves a reversible track insert. [Vocal studio](VOCAL_STUDIO.md) explains the tuning and headphone controls.
+
+Use low-volume headphones to avoid feedback. **Arm and connect input** requests access to the device. Choose **Monitor tuned** to hear pitch correction while the original device take stays dry. With this track as the only armed device destination, **Apply and record** saves the insert and starts the dry take. The pitch processor adds about 16 ms on top of device and browser latency. **Off** silences monitoring. **Disarm all** releases the device.
+
+For one misplaced note, choose **Tools → Vocal note editor → Track pitch**. Drag a note vertically to adjust pitch or sideways for timing. Try **Preview**, then **Measure preview**. Use **Correct pitch** to print and **Reopen edits from original** to revise the source later. The [note editor](VOCAL_EDITING.md) previews the dry recording. A track insert remains active in the arrangement.
+
+**Tools → Backing vocals** generates harmony, makes a double, or aligns a separate take to the guide. Choose **Analyze phrase** and check the anchors. A repeated or ambiguous pattern may require manual placement. **Prepare preview** and compare before adding tracks. [Backing vocals](VOCAL_BACKING.md) describes the limits and controls.
+
+## Use a WebCLAP effect or instrument
+
+Open **Tools → Music and MIDI → WebCLAP plug-ins**. Select **Load Vocal tune** to try the built-in example. To use a browser plug-in you trust, choose a .wclap, .wasm or .wclap.tar.gz file and choose **Load in worker**. Pick the device and an audio or MIDI clip. Change the controls and tail, then choose **Render preview**. Compare the print, download a WAV or choose **Add print track**. Numeric controls and ramps are remembered on the print. The original stays available.
+
+Opening a saved project never launches external code. Choose the matching file again to reuse a print's settings. [WebCLAP plug-ins](WEBCLAP.md) explains the worker, supported controls and limits. For most desktop VSTs, use a printed WAV from a compatible host.
+
+### Windows VST3 lab
+
+**Tools → Windows VST3 lab** is a separate experiment for **Open Utility 0.5.0, Windows x64**. It needs the exact local developer runtime and effect files. The first start takes about 90–120 seconds on the development computer. No native plug-in is opened by a project. Choose an audio clip up to one minute, set a control and use **Render preview**. **Keep lab open after printing** reuses the guest. **Stop lab** releases it. The [lab guide](VST3_LAB.md) explains the limits.
 
 ## Compose
 
@@ -139,8 +192,9 @@ Use **Freeze track** on eligible source tracks to print expensive instruments an
 - **Library** · Browse and preview local files. Favorite, rate or tag assets. Detect or enter tempo and key for preview. The preview can match project tempo or root. Insert places the original. Folder collection copies chosen audio into the local project.
 - **Analysis** · Choose the target audio clip. Spectrum provides FFT size, window, stereo view and frequency limits. Select a time and band. A noise print needs a noise-only selection and applies across the clip. Choose **Removed signal** for a separate muted residue track. **Apply** prints to a new source. Master shows output activity and pitch, with an explicit full-mix measurement independent of monitoring.
 - **Align** · Choose a related reference. Review correlations, polarity, estimated drift and early, middle and late timing probes. An accepted correction positions the target against the reference. Material before zero is trimmed from the clip, with original source media retained. Inversion affects the entire target track. Silence and repeated or inconsistent matches should be aligned manually.
-- **Beats and Pitch** · Review timing candidates before setting BPM, slicing transients or transferring groove. Pitch analysis is for one sustained voice. Select the notes to correct and adjust semitone targets. Extracted MIDI starts muted.
-- **Separate source** · Right-click an audio clip or open **Analysis** and choose **Separate source**. Click **Download & separate** to fetch both models from Hugging Face (75 MiB) into this tab and start processing. Audio stays on your device. For the next clip, click **Estimate sources**. Reloading, closing the tab or choosing **Forget models** releases the models. For offline starts, see [source separation](SEPARATION.md). Both new tracks start muted. Mute the original and unmute the part you want to hear.
+- **Detect beats** · Open **Analysis → Beats** and click **Detect beats**. Auto checks both channels across the full clip. Turn on **Time selection** to narrow the scan. The primary tempo and any half-time or double-time alternatives preview a grid. **Review** means the estimate needs checking. Try an option or tap your own tempo. **Drift** means beat spacing changes over time. **Set project BPM** applies one tempo. **Save beat snap points** keeps measured spacing on the clip.
+- **Pitch** · Analyze one sustained voice. Select the notes to correct and adjust semitone targets. Extracted MIDI starts muted.
+- **Separate source** · Right-click a mixed clip and choose **Separate source**. **Download & separate** makes aligned, muted estimates. **Preview & choose** lets you audition and keep individual parts. Choose **Two parts** for vocals and accompaniment or **Four parts** for vocals, drums, bass and the remaining instruments. These models are optional. See [source separation](SEPARATION.md) for download sizes and offline setup.
 - **Video** · Import supported local picture, use the video dock for stepping and edits, and render a movie or aligned audio. See [media details](MEDIA.md) for the tested container and browser combinations.
 
 ## Save, compare and deliver
@@ -152,6 +206,16 @@ Use **Versions** to name a snapshot, enter a branch name and add notes. Select a
 For a sample comparison, select the saved revision and expand **Compare rendered audio**. Set A's start and the length in project frames, up to 60 seconds. Choose the same absolute frame or the same musical tick for B's start. Later tempo differences remain audible. Use B trim or loudness matching and choose **Render both versions**. The renders include the earlier state of delays, dynamics and instruments. The result gives a sample-peak and RMS difference, correlation and the first and largest differing frames. Use the locate buttons to inspect the timeline. **Download difference WAV** writes A minus adjusted B as 48 kHz stereo float without changing either revision.
 
 **Export** supports a complete mix, exact selection, loop, tracks, dry stems, processed outputs and marker sections. For a linear recombination, print top-level channels and each shared return once, with master processing excluded and no normalization or dither. A separate nonlinear master can sound different when reapplied. Use 32-bit float WAV when handing off an unclipped working mix. Use integer WAV or FLAC for final lossless delivery and choose final dither deliberately. Review peaks, true peak and loudness in the report. If a file would overload, adjust the mix or select an appropriate ceiling.
+
+### Batch export
+
+Open **Export → Batch export** or search for **Batch export** with Ctrl+K. Name a matrix and tick the intersections you need. Click a row or column name to toggle its visible cells. Full mix includes the master strip. Master inputs give each direct contribution to the sum, including shared returns, once. Track and bus taps can overlap. Dry tracks retain clip gain and fades. Switching the output view keeps checked cells from other views. **Clear** removes all selections in the current matrix.
+
+A range marker uses its exact bounds. A point marker ends at the next distinct marker or the end of the project. A saved selection uses fixed frames. Loop and marker positions follow subsequent edits. Names follow the original IDs, so renaming a source keeps its assignments. Review missing cells after deleting a track or changing its route. Handles add surrounding timeline audio. Tails extend only ranges reaching the project end.
+
+Review the filenames and timing, then choose **Save to queue**. This is an undoable project edit, included in portable saves. Enabled jobs render in order into one ZIP. Choose **Save as** where available for large outputs. The queue supports WAV with Broadcast Wave timing, AIFF, FLAC and 320 kbps MP3. Up to 32 saved matrices and 4,096 selected cells fit in a project.
+
+**Check previous batch** accepts an original batch ZIP or its JSON report and audio files together. A matching file digest proves that the bytes agree with the supplied report. Use a trusted report. A separate comparison checks paths, timing, render settings, build and upstream inputs against the current queue. For ordinary audio, edits after a range can be skipped. An effect can carry earlier audio into a later range, even when the clipped audio stops before that range. These paths include the full processing history. Instruments, clip modulation and uncertain sources can require a wider update. **Render updates only** creates a new ZIP containing the changed, missing or unverified files. Keep the earlier files that remain unchanged. Removed items are listed for review and never deleted from your disk.
 
 ## Keyboard essentials
 

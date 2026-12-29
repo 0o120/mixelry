@@ -49,7 +49,7 @@ async function marks(p: Page) {
 async function drag(p: Page, dx: number, mode: 'move' | 'trim' | 'stretch' = 'move', free = false) {
   const rect = (await clip(p).boundingBox())!
   const x = rect.x + (mode === 'move' ? Math.min(90, rect.width * 0.45) : 3),
-    y = rect.y + rect.height * 0.58
+    y = rect.y + (mode === 'move' ? 9 : rect.height * 0.58)
   if (free) await p.keyboard.down('Shift')
   if (mode === 'stretch') await p.keyboard.down('Control')
   await p.mouse.move(x, y)
@@ -88,7 +88,9 @@ test('default snap follows painted grid lines at successive zoom levels for clip
     expect(ticks[1]).toBeGreaterThan(6)
     expect(Math.abs(ticks[1] - lanes[1])).toBeLessThan(1.1)
     const dx = ticks[1] + 2
-    await page.mouse.click(box.x + dx, box.y + box.height - 4)
+    // At the widest view two pixels can exceed 10 ms. Seek closer to
+    // the tick there. Clip moves still catch the tick at the full offset.
+    await page.mouse.click(box.x + ticks[1] + (level === 0 ? 1 : 2), box.y + box.height - 4)
     const frame = Number(await ruler.getAttribute('aria-valuenow'))
     expect(frame).toBeGreaterThan(0)
     steps.push(frame)
@@ -165,7 +167,7 @@ test('a panned view reports the actual offscreen start and the current sample sp
   for (let n = 0; n < 2; n++) await btn(page, 'Zoom in').click()
   const bounds = (await clip(page).boundingBox())!
   const x = bounds.x + 140
-  const y = bounds.y + bounds.height / 2
+  const y = bounds.y + 9
   await page.mouse.move(x, y)
   await page.mouse.wheel(220, 0)
   const scroll = page.getByLabel('Scroll timeline')

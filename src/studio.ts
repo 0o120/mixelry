@@ -1,4 +1,5 @@
-import { barsOnly, MEASURE_GRID, gridFrame, timelineGrid, VISIBLE_GRID } from './timeline-grid'
+import { barsOnly, caretFrame, MEASURE_GRID, gridFrame, timelineGrid, VISIBLE_GRID } from './timeline-grid'
+import { copyRange, copyWhole, eraseRange, pasteParts, type ClipBuffer, type EditRange } from './range-edit'
 import { rememberPeaks } from './wave'
 import { pcmBudget } from './pcm-budget'
 import { nudgeIntent, splitIntent } from './stretch-actions'
@@ -61,12 +62,31 @@ export type Panel =
   | 'project'
   | 'versions'
   | 'export'
+  | 'batch'
+  | 'transfer'
+  | 'dawproject'
+  | 'aaf'
+  | 'portable-print'
+  | 'patch'
+  | 'spatial'
+  | 'adr'
+  | 'conform'
+  | 'phrase'
+  | 'groove'
+  | 'harmony'
+  | 'articulations'
+  | 'snapshots'
+  | 'arrangements'
+  | 'release'
+  | 'show'
   | 'input'
   | 'settings'
   | 'palette'
   | 'time'
   | 'diagnostics'
   | 'shortcuts'
+  | 'sequences'
+  | 'tools'
   | 'routing'
   | 'help'
   | 'plugin'
@@ -82,14 +102,51 @@ export type Panel =
   | 'vca'
   | 'packs'
   | 'separation'
+  | 'vocal'
+  | 'backing'
+  | 'webclap'
+  | 'vst3'
   | 'score'
   | 'source'
   | 'stretch'
   | 'eq'
-type PairOwner = 'sync' | 'reference' | 'rack' | 'spectral' | 'tuning' | 'versions'
+type PairOwner =
+  | 'sync'
+  | 'reference'
+  | 'rack'
+  | 'spectral'
+  | 'tuning'
+  | 'versions'
+  | 'phrase'
+  | 'separation'
+  | 'vocal'
+  | 'backing'
+  | 'webclap'
+  | 'vst3'
+  | 'comp'
+  | 'transients'
+  | 'portable-print'
+  | 'groove'
+  | 'harmony'
+  | 'articulations'
+  | 'snapshots'
+  | 'arrangements'
+  | 'release'
+  | 'show'
+  | 'spatial'
+  | 'adr'
+  | 'conform'
 export type Sidebar = 'files' | 'instruments' | 'markers' | 'projects'
 export type LevelMap = Record<string, [number, number]>
 export type Change = (song: Song) => void
+type TimelineSelection = {
+  track: string
+  clips: string[]
+  notes: string[]
+  region?: EditRange
+  pointed?: string
+  pasteRow?: string
+}
 type TimelineView = {
   pps: number
   origin: number
@@ -99,6 +156,7 @@ type TimelineView = {
   track?: string
   position?: number
   range?: Range
+  rangeRows?: 'all' | readonly string[]
 }
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export { preference, remember } from './preferences'
@@ -119,7 +177,9 @@ export class Studio {
   }
   readonly transport = new Transport()
   readonly stretches = new StretchQueue(this)
+  showInput?: string
   readonly cueDevice = new CueDevice(this)
+  readonly cueDeviceB = new CueDevice(this, 'b')
   readonly files = new SessionFiles(this)
   readonly capture = new Capture(this)
   readonly midi = new Midi(this)
@@ -138,6 +198,31 @@ export class Studio {
   noteSelection: string[] = []
   trackId = ''
   range?: Range
+  // Other editors also use range for analysis and export. Only an explicit
+  // timeline selection gives the clipboard a set of editable rows.
+  private marked?: EditRange
+  get editRange() {
+    return this.marked?.range === this.range ? this.marked : undefined
+  }
+  setEditRange(range: Range | undefined, tracks?: readonly string[]) {
+    this.range = range
+    this.marked = range ? { range, tracks } : undefined
+  }
+  clearEditRange() {
+    if (this.editRange) this.setEditRange(undefined)
+  }
+  pointed?: string
+  pasteRow?: string
+  get sourceClip() {
+    return (
+      this.clip ??
+      (this.pointed ? this.track?.clips.find((c) => c.id === this.pointed && visibleClip(c)) : undefined)
+    )
+  }
+  focusSource() {
+    const c = this.sourceClip
+    if (c && !this.selected.length) this.select(this.trackId, c.id)
+  }
   edgePreview?: import('./stretch-edit').EdgePreview
   snapGuide?: number
   position = 0
@@ -155,9 +240,9 @@ export class Studio {
   auditionMode: 'a' | 'b' | 'difference' = 'a'
   matchDb = 0
   private redoStack: string[] = []
-  private selectionHistory = new Map<string, { track: string; clips: string[]; notes: string[] }>()
-  private draft?: { song: Song; label: string }
-  private clipboard: { clip: Clip; trackId: string }[] = []
+  private selectionHistory = new Map<string, TimelineSelection>()
+  private draft?: { song: Song; label: string; before?: TimelineSelection }
+  private clipboard: ClipBuffer = { parts: [] }
   private toastTimer?: number
   paused = false
   private playingFrom = 0
@@ -165,10 +250,31 @@ export class Studio {
   playGeneration = 0
   booting = true
   panel?: Panel
+  private panelRequest = 0
   latencyMode: 'tracking' | 'mixing' = 'tracking'
   panelTrack = ''
+  vocalFocus?: { track: string; insert: string }
+  openVocal = (track: string, insert: string) => {
+    this.vocalFocus = { track, insert }
+    this.open('vocal')
+  }
   eqBand = ''
   dock?: Dock
+  dockSession = 0
+  drumRequest = false
+  pitchRequest = false
+  openPitch = () => {
+    this.focusSource()
+    if (!this.song.tracks.some((t) => t.clips.some((c) => c.kind === 'audio' && this.sources[c.assetId])))
+      return this.warn('Choose an audio recording first.')
+    this.open()
+    this.drumRequest = false
+    this.pitchRequest = true
+    this.dock = 'analysis'
+    this.dockHeight = Math.max(this.dockHeight, 430)
+    this.dockSession++
+    this.notify()
+  }
   dockHeight = clamp(preference('dockHeight', 290), 150, 800)
   private side: Sidebar | undefined = window.innerWidth > 1050 ? 'files' : undefined
   private inspecting = false
@@ -223,6 +329,7 @@ export class Studio {
       )
     this.notify()
   }
+  chordLane = preference('chord-lane', true)
   tempoLane = preference('tempoLane', false)
   toggleTempoLane = () => {
     this.tempoLane = !this.tempoLane
@@ -296,6 +403,11 @@ export class Studio {
     this.scrub.gainDb = preference<number>('scrubLevel', -12, (n) => n >= -60 && n <= 0)
     this.scrub.selectedOnly = preference('scrubSelected', false)
     this.transport.onerror = (m) => this.warn(m)
+    this.transport.onmonitorfailed = () => {
+      this.capture.vocal = undefined
+      this.capture.monitor = false
+      this.notify()
+    }
     this.transport.onmeter = (data) => {
       this.levels.current = data
       this.capture.observePeaks()
@@ -342,10 +454,12 @@ export class Studio {
       this.capture.finishing ||
       this.midi.recording ||
       this.live.recording ||
-      this.live.capturing
+      this.live.capturing ||
+      this.live.pendingPrint
     )
   }
   get saveTitle() {
+    if (this.live.pendingPrint) return 'Open Performance to retry the pending launch capture'
     if (this.capture.finishing) return 'Saving the finished take in this browser'
     if (this.stretches.busy) return 'Save after the pending audio edits finish'
     if (this.live.midi || this.midi.recording)
@@ -365,11 +479,17 @@ export class Studio {
     if (this.live.midi || this.midi.recording) return 'Recording MIDI…'
     if (this.capture.starting || this.live.preparing) return 'Preparing take…'
     if (this.live.capturing) return 'Capturing launches…'
+    if (this.live.pendingPrint) return 'Launch capture pending'
     if (this.writer.active) return 'Writing automation…'
     return this.draft ? 'Editing…' : this.files.status
   }
   saveLocal = async (): Promise<boolean> => {
     if (this.stretches.busy && !(await this.stretches.wait())) return false
+    if (this.live.pendingPrint) {
+      this.dock = 'performance'
+      this.warn('Retry capture in Performance before saving the new launch recording.')
+      return false
+    }
     if (this.pendingPerformance) {
       this.warn('Finish the take to include it in the browser save.')
       return Promise.resolve(false)
@@ -450,28 +570,61 @@ export class Studio {
     })
   }
   open = (panel?: Panel): void => {
+    const request = ++this.panelRequest
+    if (panel !== 'vocal') this.vocalFocus = undefined
     if (
       panel &&
       this.stretches.busy &&
-      ['export', 'portable', 'project', 'new', 'versions', 'comp', 'source', 'separation'].includes(panel)
+      [
+        'export',
+        'batch',
+        'transfer',
+        'dawproject',
+        'aaf',
+        'portable-print',
+        'patch',
+        'spatial',
+        'adr',
+        'conform',
+        'vocal',
+        'backing',
+        'webclap',
+        'vst3',
+        'arrangements',
+        'release',
+        'show',
+        'phrase',
+        'snapshots',
+        'portable',
+        'project',
+        'new',
+        'versions',
+        'comp',
+        'source',
+        'separation',
+      ].includes(panel)
     ) {
       this.alert(
         'Finishing the stretch before opening ' + (panel === 'portable' ? 'portable save' : panel) + '…',
       )
       const project = this.project.id
+      const parent = this.panel
       void this.stretches.wait().then((ok) => {
-        if (ok && this.project.id === project && !this.panel) this.open(panel)
+        // A child dialog opened from Tools can still have a parent while a
+        // print is pending. Preserve only the most recent, uncancelled choice.
+        if (ok && this.project.id === project && this.panel === parent && this.panelRequest === request)
+          this.open(panel)
       })
       return
     }
     if (this.scrub.active && panel) void this.scrub.end()
     if (this.comparisonStarting && panel !== 'versions') this.compare()
     if (this.pair && panel) this.endAudition()
-    if (panel === 'export' && this.audition) {
+    if ((panel === 'export' || panel === 'batch') && this.audition) {
       this.warn('End version preview before exporting.')
       return
     }
-    if (panel === 'export' && this.files.missing.length) {
+    if ((panel === 'export' || panel === 'batch') && this.files.missing.length) {
       this.warn(this.files.readOnlyReason)
       panel = 'project'
     }
@@ -479,16 +632,45 @@ export class Studio {
     // failed local write must never prevent the user from taking a backup.
     if (
       panel &&
-      ['portable', 'versions', 'project', 'export', 'new', 'stretch'].includes(panel) &&
+      [
+        'portable',
+        'versions',
+        'project',
+        'transfer',
+        'dawproject',
+        'aaf',
+        'portable-print',
+        'patch',
+        'spatial',
+        'adr',
+        'conform',
+        'vocal',
+        'backing',
+        'webclap',
+        'vst3',
+        'arrangements',
+        'release',
+        'show',
+        'export',
+        'batch',
+        'snapshots',
+        'phrase',
+        'new',
+        'stretch',
+      ].includes(panel) &&
       this.writer.active
     )
       this.writer.disarm()
     if (panel === 'portable') this.files.savePending()
+    if (panel && ['source', 'separation', 'vocal', 'backing', 'webclap', 'vst3'].includes(panel))
+      this.focusSource()
     this.contextMenu = undefined
     this.panel = panel
     this.notify()
   }
   toggleDock = (dock: Dock) => {
+    if (this.dock !== dock && ['edit', 'analysis', 'piano', 'score', 'performance'].includes(dock))
+      this.focusSource()
     this.dock = this.dock === dock ? undefined : dock
     if (
       this.dock === 'mixer' ||
@@ -500,6 +682,8 @@ export class Studio {
     this.notify()
   }
   select = (trackId: string, clipId?: string, extend = false) => {
+    this.pointed = undefined
+    this.pasteRow = undefined
     if (trackId !== this.trackId && this.writer.armed) this.writer.disarm()
     this.trackId = trackId
     if (clipId !== this.selected[0]) this.noteSelection = []
@@ -513,6 +697,8 @@ export class Studio {
   selectTrackClips = (trackId = this.trackId) => {
     const track = findTrack(this.arrangement, trackId)
     if (!track || track.kind === 'master') return
+    this.clearEditRange()
+    this.pointed = this.pasteRow = undefined
     if (trackId !== this.trackId && this.writer.armed) this.writer.disarm()
     this.trackId = trackId
     this.noteSelection = []
@@ -532,6 +718,7 @@ export class Studio {
   }
   private syncSong(s: Song) {
     if (!s.cue && this.cueDevice.attached) this.cueDevice.disconnect()
+    if (!s.cueB && this.cueDeviceB.attached) this.cueDeviceB.disconnect()
     if (this.song.tempo !== s.tempo) this.map = new TempoMap(s.tempo)
     if (this.song.meters !== s.meters) this.meter = new MeterMap(s.meters)
     this.song = s
@@ -581,12 +768,27 @@ export class Studio {
     this.sources = sources
     syncCacheLeases(sources)
   }
-  private apply(p: Project) {
-    this.selectionHistory.set(this.project.head, {
+  selectionSnapshot(): TimelineSelection {
+    return {
       track: this.trackId,
       clips: this.selected.slice(),
       notes: this.noteSelection.slice(),
-    })
+      region: this.editRange,
+      pointed: this.pointed,
+      pasteRow: this.pasteRow,
+    }
+  }
+  restoreSelection(selection: TimelineSelection) {
+    this.trackId = selection.track
+    this.selected = selection.clips.slice()
+    this.noteSelection = selection.notes.slice()
+    if (selection.region) this.setEditRange(selection.region.range, selection.region.tracks)
+    else this.clearEditRange()
+    this.pointed = selection.pointed
+    this.pasteRow = selection.pasteRow
+  }
+  private apply(p: Project) {
+    this.selectionHistory.set(this.project.head, this.draft?.before ?? this.selectionSnapshot())
     if (this.selectionHistory.size > 512)
       this.selectionHistory.delete(this.selectionHistory.keys().next().value!)
     this.project = p
@@ -594,11 +796,7 @@ export class Studio {
     this.audition = undefined
     this.syncSong(head(p).song)
     const selection = this.selectionHistory.get(p.head)
-    if (selection) {
-      this.trackId = selection.track
-      this.selected = selection.clips.slice()
-      this.noteSelection = selection.notes.slice()
-    }
+    if (selection) this.restoreSelection(selection)
     if (!this.track) this.trackId = this.song.tracks[0]?.id ?? ''
     this.selected = clipSelection(this.arrangement, this.selected)
       .filter((item) => visibleTrack(this.arrangement, item.track))
@@ -611,12 +809,15 @@ export class Studio {
     this.stretches.cancel(true)
     this.edgePreview = undefined
     if (this.cueDevice.attached) this.cueDevice.disconnect()
+    if (this.cueDeviceB.attached) this.cueDeviceB.disconnect()
     this.stop()
     this.compare()
     this.capture.disarmAll()
     this.capture.lastTake = undefined
     this.capture.incomplete = false
     this.midi.sync.reset()
+    this.midi.resetTechniques()
+    this.midi.phrase.clear()
     this.midi.target = ''
     this.rememberTimeline()
     this.files.release()
@@ -630,7 +831,9 @@ export class Studio {
     this.audition = this.draft = this.dock = this.panel = this.range = undefined
     this.redoStack = []
     this.selectionHistory.clear()
-    this.clipboard = []
+    this.clipboard = { parts: [] }
+    this.marked = undefined
+    this.pointed = this.pasteRow = undefined
     this.inlineGain = false
     this.selected = []
     const view = preference<TimelineView>('view:' + p.id, { pps: 92, origin: 0 })
@@ -665,8 +868,13 @@ export class Studio {
         r.start >= 0 &&
         r.end > r.start &&
         r.end <= 1e12
-      )
+      ) {
         this.range = { start: r.start, end: r.end }
+        const scope = view.rangeRows
+        if (scope === 'all') this.setEditRange(this.range)
+        else if (Array.isArray(scope) && scope.every((k) => typeof k === 'string'))
+          this.setEditRange(this.range, scope)
+      }
     }
     this.syncSong(song)
     this.transport.seek(this.position)
@@ -765,10 +973,10 @@ export class Studio {
       for (const { clip, track } of clipSelection(s, this.selected)) if (!track.locked) fn(clip, track, s)
     })
   }
-  preview = (label: string, fn: Change) => {
+  preview = (label: string, fn: Change, before?: TimelineSelection) => {
     if (!this.writable()) return
     if (this.writer.active) this.writer.disarm()
-    this.draft ??= { song: this.song, label }
+    this.draft ??= { song: this.song, label, before }
     try {
       const next = reconcileLinks(this.draft.song, update(this.draft.song, fn))
       this.assertTiming(next)
@@ -784,8 +992,9 @@ export class Studio {
     if (this.writer.active) this.writer.done()
     if (!this.draft) return
     const { song, label } = this.draft
-    this.draft = undefined
+    // apply() consumes the pre-gesture selection and clears the draft.
     if (song !== this.song) this.save(this.song, label)
+    else this.draft = undefined
   }
   cancel = () => {
     if (this.draft) {
@@ -827,6 +1036,41 @@ export class Studio {
     this.save(this.song, 'Save version', { snapshot, branch, note, tags })
     this.alert('Version created · ' + snapshot)
   }
+  startRecut(song: Song, name: string, description: string) {
+    if (
+      !this.writable() ||
+      this.timingLocked ||
+      this.stretches.busy ||
+      this.writer.active ||
+      this.editing ||
+      this.live.pendingPrint
+    )
+      return false
+    if (this.playing) this.stop()
+    const before = this.project.head
+    this.save(song, 'Apply picture changes', {
+      branch: name,
+      snapshot: name,
+      tags: ['recut'],
+      note: description,
+    })
+    return this.project.head !== before
+  }
+  keepArrangement(song: Song, name: string, arrangement: NonNullable<Revision['arrangement']>) {
+    if (!this.writable() || this.timingLocked || this.stretches.busy || this.writer.active || this.editing)
+      return
+    const base = this.project
+    const branch = commit(base, song, 'Save alternate arrangement', {
+      snapshot: name,
+      branch: name,
+      tags: ['arrangement'],
+      arrangement,
+    })
+    // Store the independent song in the version graph. Keep the active
+    // branch and its undo path unchanged until the user promotes it.
+    this.apply({ ...branch, head: base.head })
+    return branch.head
+  }
   forkVersion = (base: Revision, name: string) => {
     this.compare()
     if (this.capture.busy || this.midi.recording || this.live.recording || this.live.capturing) {
@@ -861,6 +1105,7 @@ export class Studio {
     options: Range,
     owner: PairOwner = 'sync',
     additional?: Sources,
+    resumeFrame?: number,
   ) {
     if (this.midi.recording || this.capture.busy || this.live.recording || this.live.capturing)
       throw Error('Finish recording before comparing signals.')
@@ -877,12 +1122,19 @@ export class Studio {
       existing.owner === owner &&
       existing.additional === additional &&
       existing.a === a &&
-      existing.b === b &&
+      (existing.b === b || owner === 'separation' || owner === 'vocal') &&
       existing.range.start === options.start &&
       existing.range.end === options.end &&
       this.transport.playing
     ) {
-      this.transport.switch(mode, levelDb)
+      if (existing.b !== b) {
+        // Keep the original renderer and transport clock alive while a
+        // different estimate fades in on the comparison bus.
+        const sources = additional ? { ...this.sources, ...additional } : this.sources
+        this.transport.compare({ ...b, loopEnabled: false }, sources, mode, levelDb, owner === 'vocal')
+        existing.b = b
+        this.audition = { ...this.revision, id: 'preview-' + owner, song: b, label: 'Audition' }
+      } else this.transport.switch(mode, levelDb)
       this.auditionMode = mode
       this.matchDb = levelDb
       this.notify()
@@ -890,12 +1142,14 @@ export class Studio {
     }
     if (this.pair) this.endAudition()
     if (this.cueDevice.attached) this.cueDevice.disconnect()
+    if (this.cueDeviceB.attached) this.cueDeviceB.disconnect()
     if (this.audition || this.comparisonStarting) this.compare()
     if (this.playing) this.stop()
     this.commitPreview()
     if (additional && Object.keys(additional).some((key) => Object.hasOwn(this.sources, key)))
       throw Error('A temporary source conflicts with a project asset.')
     const sources = additional ? { ...this.sources, ...additional } : this.sources
+    this.midi.phrase.boundary()
     const pair = (this.pair = { a, b, range: options, origin: this.position, owner, additional })
     this.audition = { ...this.revision, id: 'preview-' + owner, song: b, label: 'Audition' }
     this.auditionMode = mode
@@ -907,8 +1161,21 @@ export class Studio {
       if (this.transport.auditioningCue) await this.transport.auditionCue(false)
       this.transport.update({ ...a, loopEnabled: false }, sources)
       this.transport.click(false)
-      this.transport.compare({ ...b, loopEnabled: false }, sources, mode, levelDb)
-      await this.transport.play(options.start, { continuous: true, until: options.end })
+      // Single-graph monitors do not need a second renderer or sample bank.
+      const single =
+        a === b &&
+        levelDb === 0 &&
+        mode !== 'difference' &&
+        (owner === 'show' || owner === 'spatial' || owner === 'release' || owner === 'adr')
+      if (!single) this.transport.compare({ ...b, loopEnabled: false }, sources, mode, levelDb)
+      const begin =
+        resumeFrame !== undefined &&
+        Number.isSafeInteger(resumeFrame) &&
+        resumeFrame >= options.start &&
+        resumeFrame < options.end
+          ? resumeFrame
+          : options.start
+      await this.transport.play(begin, { continuous: true, until: options.end })
       if (this.pair !== pair && !this.pair) this.transport.stop()
       this.notify()
     } catch (e) {
@@ -920,6 +1187,10 @@ export class Studio {
     const pair = this.pair
     if (!pair || (owner && owner !== pair.owner)) return
     this.pair = undefined
+    if (pair.owner === 'show') {
+      this.showInput = undefined
+      this.transport.panic()
+    }
     this.transport.stop()
     if (this.transport.output) this.transport.compare(null, this.sources)
     this.transport.update(this.song, this.sources)
@@ -940,6 +1211,7 @@ export class Studio {
       return this.warn('Stop recording before switching versions.')
     if (r && this.live.open) this.stop()
     if (r && this.cueDevice.attached) this.cueDevice.disconnect()
+    if (r && this.cueDeviceB.attached) this.cueDeviceB.disconnect()
     this.commitPreview()
     if (!r) {
       const resumeMidi = !!this.audition && this.transport.playing
@@ -987,6 +1259,7 @@ export class Studio {
     if (this.capture.busy || this.midi.recording || this.live.recording) return
     if (this.pair) this.endAudition()
     if (this.writer.active || this.writer.waiting) this.writer.disarm()
+    this.midi.phrase.boundary()
     if (this.live.open) this.live.stop(this.cursor())
     this.paused = false
     this.position = Math.max(0, Math.round(frame))
@@ -1008,6 +1281,7 @@ export class Studio {
         : this.capture.toggleRecord()
   stop = () => this.halt(false)
   private halt(pause: boolean) {
+    this.midi.phrase.boundary()
     if (this.capture.calibration) {
       this.capture.calibration.abort()
       return
@@ -1061,6 +1335,7 @@ export class Studio {
       )
       return
     }
+    this.midi.phrase.boundary()
     const length = extent(this.stretches.project(this.song))
     if (this.position >= length && length > 0 && !this.song.loopEnabled) this.seekVisible(0)
     const token = ++this.playGeneration
@@ -1088,6 +1363,7 @@ export class Studio {
     if (this.capture.busy || this.midi.recording || this.live.recording) return
     if (this.playing) this.stop()
     if (end <= start) return
+    this.midi.phrase.boundary()
     this.paused = false
     this.position = this.playingFrom = Math.max(0, Math.round(start))
     try {
@@ -1120,6 +1396,7 @@ export class Studio {
       notes: this.noteSelection.slice(0, 512),
       position: this.position,
       range: this.range,
+      rangeRows: this.editRange ? (this.editRange.tracks ?? 'all') : undefined,
     } satisfies TimelineView)
   }
   scroll = (frame: number) => {
@@ -1129,10 +1406,13 @@ export class Studio {
     this.notify()
   }
   zoom = (factor: number, anchor?: number) => {
-    const pixel = anchor ?? clamp(((this.cursor() - this.origin) * this.pps) / RATE, 0, this.width)
-    const here = this.origin + (pixel * RATE) / this.pps
+    // Sample the live transport once per gesture. Keep its screen position
+    // while visible, or bring it back to the middle after a manual pan.
+    // The spectrum editor supplies its own explicit pixel anchor.
+    const here = anchor === undefined ? this.cursor() : this.origin + (anchor * RATE) / this.pps
+    const x = ((here - this.origin) * this.pps) / RATE
+    const pixel = anchor ?? (x >= 0 && x < this.width ? x : this.width / 2)
     this.pps = clamp(this.pps * factor, 0.0125, RATE * 32)
-
     this.scroll(here - (pixel * RATE) / this.pps)
   }
   fit = (range = this.range) => {
@@ -1140,6 +1420,13 @@ export class Studio {
     this.pps = clamp(((this.width - 40) * RATE) / (r.end - r.start), 0.0125, RATE * 32)
     this.scroll(r.start - (12 * RATE) / this.pps)
     this.rememberTimeline()
+  }
+  placement = (f: number, free = false) => {
+    const raw = clamp(f, 0, 1e12)
+    if (free || !this.snapStep) return Math.round(raw)
+    const target = this.snapped(raw)
+    if (this.snapStep === VISIBLE_GRID && this.grid.frames) return target
+    return caretFrame(raw, target, this.pps)
   }
   snapped = (f: number, free = false, relativeTo?: number, skip?: string[]) =>
     !free && (this.snapStep === VISIBLE_GRID || this.snapStep === MEASURE_GRID)
@@ -1243,7 +1530,7 @@ export class Studio {
       const pending = this.stretches.busy
       const edit = splitIntent(
         this.arrangement,
-        this.selected,
+        !this.selected.length && this.sourceClip ? [this.sourceClip.id] : this.selected,
         frame,
         pending ? this.project.assets : undefined,
       )
@@ -1262,7 +1549,42 @@ export class Studio {
       this.warn(e)
     }
   }
+  private rangeReady() {
+    if (this.timingLocked || this.stretches.busy || this.editing || this.job) {
+      this.alert('Finish recording or the current edit before changing a range.')
+      return false
+    }
+    return true
+  }
+  private eraseMarked(cut: boolean) {
+    const region = this.editRange
+    if (!region || !this.rangeReady() || !this.writable()) return
+    const before = this.project.head
+    const buffer = cut ? copyRange(this.song, region, this.project.assets) : undefined
+    let count = 0
+    this.edit(cut ? 'Cut time selection' : 'Delete time selection', (s) => {
+      count = eraseRange(s, region, this.project.assets)
+    })
+    if (this.project.head === before) {
+      if (!count) this.alert('No editable clips in this range.')
+      return
+    }
+    if (buffer) this.clipboard = buffer
+    this.selected = []
+    this.noteSelection = []
+    this.pointed = this.pasteRow = undefined
+    this.setEditRange(undefined)
+    this.seek(region.range.start)
+    this.notify()
+  }
+  cut = () => {
+    if (this.editRange) return this.eraseMarked(true)
+    if (!this.selectionEditable() || !this.writable()) return
+    this.copy()
+    this.deleteClips()
+  }
   deleteClips = () => {
+    if (this.editRange) return this.eraseMarked(false)
     const keys = new Set(this.selected)
     if (this.selectionEditable())
       this.edit('Delete clips', (s) => {
@@ -1278,19 +1600,42 @@ export class Studio {
     })
   }
   copy = () => {
-    this.clipboard = clipSelection(this.song, this.selected).map((item) => ({
-      clip: item.clip,
-      trackId: item.track.id,
-    }))
-    if (this.clipboard.length)
-      this.alert('Copied ' + this.clipboard.length + ' clip' + (this.clipboard.length === 1 ? '' : 's'))
+    if (this.editRange) {
+      if (!this.rangeReady()) return
+      this.clipboard = copyRange(this.song, this.editRange, this.project.assets)
+      const n = new Set(this.clipboard.parts.map((p) => p.trackId)).size
+      this.alert('Copied time selection from ' + n + ' track' + (n === 1 ? '' : 's'))
+      return
+    }
+    this.clipboard = copyWhole(this.song, this.selected)
+    const n = this.clipboard.parts.length
+    if (n) this.alert('Copied ' + n + ' clip' + (n === 1 ? '' : 's'))
   }
   paste = (duplicate = false, linked = false) => {
     if (duplicate && !this.selectionEditable()) return
     const before = this.project.head
+    if (!duplicate && (this.editRange || this.clipboard.range)) {
+      if (!this.rangeReady() || !this.clipboard.parts.length) return
+      const region = this.editRange
+      const cursor = this.cursor()
+      let result: ReturnType<typeof pasteParts> | undefined
+      this.edit(region ? 'Paste into time selection' : 'Paste time selection', (s) => {
+        result = pasteParts(s, this.clipboard, this.project.assets, cursor, region, this.pasteRow)
+      })
+      if (result && this.project.head !== before) {
+        this.setEditRange(undefined)
+        this.selected = result.selected
+        this.trackId = result.track
+        this.pointed = this.pasteRow = undefined
+        this.noteSelection = []
+        if (region) this.seek(region.range.start)
+        this.notify()
+      }
+      return
+    }
     const list = duplicate
       ? clipSelection(this.song, this.selected).map((item) => ({ clip: item.clip, trackId: item.track.id }))
-      : this.clipboard
+      : this.clipboard.parts
     if (!list.length) return
     let start = Infinity,
       end = 0
